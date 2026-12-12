@@ -422,7 +422,7 @@
       offset = Math.max(0, Math.round(H / 2 - (78 + dy + extra) / 2) - (narrow ? 110 : 40));
     }
     ctx.save();
-    ctx.translate(0, offset);
+    ctx.translate(0, offset + (state.minimal && land ? Math.round(H * 0.05) : 0));
 
     ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
     var dateStr = fmtLocal(now).slice(0, 10);
