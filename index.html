@@ -72,6 +72,9 @@
   html.full body.cursor-on{cursor:default}
 
   /* 截图模式 */
+  html.full canvas,html.full .cardwrap{border:0 !important;border-radius:0 !important;
+        box-shadow:none !important;outline:0 !important;background:transparent}
+  html.full .stage,html.full .app{background:var(--bg)}
   html.shot .app{display:block;padding:0;max-width:none}
   html.shot .app>div:nth-child(2){display:none}
   html.shot h1,html.shot .sub{display:none}
@@ -328,47 +331,50 @@
 
     ctx.fillStyle = T.bg; ctx.fillRect(0, 0, W, H);
     var cx = W / 2, dd = state.drand;
+    // 所有字号/间距按卡片宽度等比缩放：视觉大小永远一致，不随屏宽漂移
+    var S = W / 375;
+    var F = function (n) { return Math.round(n * S) + 'px '; };
     ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
 
-    // —— 头部 ——（字号直接是 CSS px，跟系统规范一致）
-    ctx.fillStyle = T.ink; ctx.font = '400 22px ' + UI;
-    ctx.fillText('可信时间戳', cx, 44);
-    ctx.font = '600 40px ' + MONO;
-    ctx.fillText(fmtLocal(now).slice(0, 10), cx, 106);
-    ctx.fillText(fmtLocal(now).slice(11), cx, 154);
-    ctx.fillStyle = rgba(T.dim, 0.85); ctx.font = '14px ' + UI;
-    ctx.fillText(WEEK[now.getDay()] + '　UTC' + fmtISO(now).slice(19), cx, 184);
-    ctx.fillText('unix ' + Math.floor(now.getTime() / 1000), cx, 206);
+    // —— 头部 ——
+    ctx.fillStyle = T.ink; ctx.font = '400 ' + F(24) + UI;
+    ctx.fillText('可信时间戳', cx, 44 * S);
+    ctx.font = '600 ' + F(44) + MONO;
+    ctx.fillText(fmtLocal(now).slice(0, 10), cx, 112 * S);
+    ctx.fillText(fmtLocal(now).slice(11), cx, 164 * S);
+    ctx.fillStyle = rgba(T.dim, 0.85); ctx.font = F(15) + UI;
+    ctx.fillText(WEEK[now.getDay()] + '　UTC' + fmtISO(now).slice(19), cx, 196 * S);
+    ctx.fillText('unix ' + Math.floor(now.getTime() / 1000), cx, 220 * S);
     ctx.fillStyle = rgba(T.line, 0.9);
-    ctx.fillRect(W * 0.12, 226, W * 0.76, 1);
+    ctx.fillRect(W * 0.12, 242 * S, W * 0.76, 1);
 
     // —— 图案 + 轮次块 ——
-    var headerBottom = 226;
+    var headerBottom = 242 * S;
     var patSize = Math.round(W * (state.minimal ? 0.72 : 0.62));
-    var drandH = 100, btnH = state.minimal ? 92 : 0;
+    var drandH = 108 * S, btnH = state.minimal ? 92 * S : 0;
     var py, dy;
     if (state.minimal) {
       var gap = Math.max(10, Math.round((H - headerBottom - drandH - btnH - patSize) / 2));
       py = headerBottom + gap;
       dy = py + patSize + gap;
     } else {
-      py = headerBottom + 24;
-      dy = py + patSize + 46;
+      py = headerBottom + 26 * S;
+      dy = py + patSize + 50 * S;
     }
     drawPattern(ctx, cx - patSize / 2, py, patSize, hash, T);
 
     if (dd) {
-      ctx.fillStyle = T.ink; ctx.font = '600 34px ' + MONO;
+      ctx.fillStyle = T.ink; ctx.font = '600 ' + F(38) + MONO;
       ctx.fillText(dd.randomness.slice(0, 8), cx, dy);
-      ctx.fillStyle = rgba(T.dim, 0.85); ctx.font = '14px ' + UI;
-      ctx.fillText('drand quicknet · 每 3 秒一轮', cx, dy + 22);
+      ctx.fillStyle = rgba(T.dim, 0.85); ctx.font = F(15) + UI;
+      ctx.fillText('drand quicknet · 每 3 秒一轮', cx, dy + 24 * S);
       ctx.fillText('第 ' + dd.round + ' 轮 · 发布于 ' + fmtLocal(new Date(D.timeOf(dd.round))),
-        cx, dy + 42);
-      ctx.fillStyle = rgba(T.dim, 0.6); ctx.font = '12.5px ' + MONO;
-      ctx.fillText(dd.randomness.slice(0, 32), cx, dy + 64);
-      ctx.fillText(dd.randomness.slice(32), cx, dy + 82);
+        cx, dy + 46 * S);
+      ctx.fillStyle = rgba(T.dim, 0.6); ctx.font = F(13) + MONO;
+      ctx.fillText(dd.randomness.slice(0, 32), cx, dy + 70 * S);
+      ctx.fillText(dd.randomness.slice(32), cx, dy + 90 * S);
     } else {
-      ctx.fillStyle = rgba(T.dim, 0.8); ctx.font = '14px ' + UI;
+      ctx.fillStyle = rgba(T.dim, 0.8); ctx.font = F(15) + UI;
       ctx.fillText('未取得信标 · 此图不能作为时间证明', cx, dy);
     }
 
