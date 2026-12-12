@@ -32,28 +32,32 @@ EPFL、UChile 等 20 家互不隶属的机构）用门限 BLS 签名维护的公
 
 | 区域 | 内容 |
 | --- | --- |
-| 顶部 | `可信时间戳`、日期时间（精确到秒）、星期、UTC 偏移、unix 时间戳 |
-| 中部 | 图案：5×5 / 7×7 的左右镜像 identicon，或 8×8 色块验证图 |
-| 下部 | `#轮次`、发布时间、64 位 randomness |
+| 顶部 | `可信时间戳`（不加粗）、日期时间（精确到秒）、星期、UTC 偏移、unix 时间戳 |
+| 中部 | 图案：7×7 / 9×9 的左右镜像 identicon，或 8×8 色块验证图 |
+| 下部 | **randomness 前 8 位**（大号）、`第 N 轮 · 发布时间`、完整 64 位 randomness |
+
+轮次放小字里，是因为它本来就能由时间直接算出来；卡面正中的大号数字改用 randomness 前 8 位，便于快速核对。
 
 没有图像 ID，也没有安全码——**卡片唯一性由印出来的 randomness 保证**（2²⁵⁶ 空间，永不重复）。
 
 ![卡片](demo/card.png)
 
-横版会在容器较宽时自动启用：
+竖屏（手机）会自动切换成更大的字号、日期和时间分行的版式；横屏则是紧凑的单行版：
 
-![横版](demo/card-landscape.png)
+![竖屏](demo/m_home.png)
+
+![横屏](demo/card-landscape.png)
 
 ## 图案与熵
 
 | 图案 | 组合数 | 熵 | 生日碰撞 50% |
 | --- | --- | --- | --- |
-| 5×5（固定点亮 7/15 格，默认） | `C(15,7)` = 6,435 | 12.6 bit | **约 94 张** |
-| 7×7（固定点亮 13/28 格，无间隙） | `C(28,13)` = 3,744 万 | 25.2 bit | 约 7,200 张 |
+| 7×7（固定点亮 13/28 格，默认） | `C(28,13)` = 3,744 万 | 25.2 bit | 约 7,200 张 |
+| 9×9（固定点亮 21/45 格） | `C(45,21)` ≈ 1.4×10¹² | 40.3 bit | 约 160 万张 |
 | 色块验证图 8×8（六色） | `6^64` ≈ 2¹⁶⁵ | 名义 165 bit | 天文数字 |
 
-**图案不是指纹，只是"一眼认脸"**。5×5 在一百张卡内就会撞；真正的唯一标识是卡面上的 randomness。
-要视觉上也唯一，用 7×7 或色块验证图。
+**图案不是指纹，只是"一眼认脸"**。真正的唯一标识是卡面上的 randomness；
+要视觉上也唯一，用 9×9 或色块验证图。
 
 色块验证图对标 Telegram 的密钥可视化：4×4 格、每格再分 2×2，共 64 个莫兰迪色块，两张卡并排一看就知道是不是同一份。
 
@@ -98,21 +102,33 @@ https://api2.drand.sh          (抖动较大)
 
 ![五种风格](demo/themes.png)
 
-- **纯平色**，不用渐变；数据源类附属信息一律半透明压淡。
-- **横竖版自动切换**：容器宽高比 > 1.2 用横版 1600×1000，否则竖版 1080×1560。
-- **点对点渲染**：画布按「实际显示尺寸 × devicePixelRatio」生成，全屏、resize 都会重新绘制，不做 CSS 拉伸，所以不会糊。
-- **全屏**：卡片内浮着一个「进入全屏」按钮，进去后只剩时间、图案、轮次，右下角可退出，ESC 也行。
+- **纯平色**，不用渐变；附属信息一律半透明压淡。
+- **只有两套版式**：横屏 1600×1000 / 竖屏 1080×1680，按「可用宽 ÷ 可用高 > 1」判定。
+  主页、验证页共用同一个判断（`body.kind-portrait`），不存在组件各判各的。
+- **竖屏版式**：标题不加粗、日期与时间分行、小字分行、设置面板两列网格、按钮加大。
+- **点对点渲染**：画布按「实际显示尺寸 × devicePixelRatio」生成，全屏 / resize 都会重新绘制，不做 CSS 拉伸，所以不会糊。
+- **全屏**：设计尺寸跟视口等比，铺满整屏；标题 12%、图案垂直居中、轮次块 74%；鼠标静止 2 秒自动隐藏；
+  退出按钮在底部居中，ESC 也可退出。
+
+## 算法说明页
+
+[`algorithm.html`](algorithm.html) 单独讲了 drand 是什么、时间怎么变成轮次、哈希怎么变成图案、
+熵与撞脸概率、以及如何自己复算。入口在主页「它是什么」卡片下方的文字链接。
 
 ## 目录
 
 ```
 index.html            卡片生成器（纯前端，5 主题 × 2 图案）
 verify.html           验证页：输入时间 → 重算图案
+algorithm.html        算法说明（drand / 哈希 / 图案 / 熵 / 自行复算）
 assets/cardcore.js    核心算法：SHA-256 / 时间规范化 / drand 轮询与缓存 / identicon / 色块 / PNG tEXt
 research/             数据源与算法调研（含 72 个端点实测记录）
 tools/shot.mjs        无头 Chrome 截图 / 导出成品 PNG（开发用）
 tools/montage.py      把多张卡片拼成风格对照图
-demo/card.png         示例卡片（竖版）
+demo/card.png         示例卡片（竖版 1080×1680）
+demo/m_home.png       手机端（340px 宽）
+demo/m_full.png       手机端全屏
+demo/m_verify.png     验证页手机端
 demo/card-landscape.png   横版 1600×1000
 demo/card-fullscreen.png  全屏模式
 demo/pattern-lab.html / .png   各图案方案「原始配色 vs 莫兰迪配色」+ 撞脸概率
@@ -123,16 +139,19 @@ demo/shapes-bg.html / .png     shapes 底纹叠加实验（未采用，仅留档
 
 ```bash
 # 拍一张卡片（需要本机有 Chrome/Edge）
-node tools/shot.mjs "file:///<项目路径>/index.html?shot=1" demo/card.png 1080 1560
+node tools/shot.mjs "file:///<项目路径>/index.html?shot=1" demo/card.png 1080 1680
 
 # 导出带 tEXt 证明的真实 PNG
-node tools/shot.mjs "file:///<项目路径>/index.html?shot=1" demo/card.png 1080 1560 export
+node tools/shot.mjs "file:///<项目路径>/index.html?shot=1" demo/card.png 1080 1680 export
 
-# 无头截图验证页
+# 手机端 / 全屏 / 验证页
+node tools/shot.mjs "file:///<项目路径>/index.html" demo/m_home.png 340 741
+node tools/shot.mjs "file:///<项目路径>/index.html?full=1" demo/m_full.png 340 741
 node tools/shot.mjs "file:///<项目路径>/verify.html?t=2026-12-13T02:10:24" demo/verify.png 1020 780
 ```
 
-URL 参数：`?theme=` `?grid=5|7|mosaic` `?kind=portrait|landscape` `?full` `?shot`。
+URL 参数：`?theme=` `?grid=7|9|mosaic` `?kind=portrait|landscape` `?full` `?shot`；
+验证页另有 `?t=<ISO时间>` 与 `?theme=`。
 
 ## 已知限制
 
@@ -143,7 +162,9 @@ URL 参数：`?theme=` `?grid=5|7|mosaic` `?kind=portrait|landscape` `?full` `?s
 
 ## 变更记录
 
-- **v4（当前）**：只保留 drand；卡片收敛为「时间 + 图案 + 轮次」，删掉图像 ID 与安全码。
+- **v5（当前）**：横竖屏统一成一套判断（`body.kind-portrait`）；取消 5×5，新增 9×9；
+  卡面大号数字改为 randomness 前 8 位，轮次降为小字；新增算法说明页；色块调色板提亮。
+- **v4**：只保留 drand；卡片收敛为「时间 + 图案 + 轮次」，删掉图像 ID 与安全码。
 - **v3**：ID = `SHA-256(时间 + 该时刻 drand 轮次)`，验证页改为「输入时间出图」。
 - **v2**：ID 混入行情 / 比特币 / NIST 等多个数据源（信息更全，但无法凭时间复算，已被取代）。
 

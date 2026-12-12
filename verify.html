@@ -47,22 +47,19 @@
   .hint{color:var(--dim);font-size:12px;line-height:1.75}
   .mono{font-family:Consolas,monospace}
 
-  /* ---------- 竖屏手机 ---------- */
-  @media (max-width: 760px){
-    .wrap{padding:16px 12px 50px}
-    h1{font-size:19px}
-    .lead{font-size:12.5px;margin-bottom:16px}
-    .card{padding:15px;border-radius:15px;margin-bottom:12px}
-    .row{gap:10px}
-    input[type=datetime-local]{width:100%;padding:14px 12px;font-size:16px}
-    button{padding:15px 18px;font-size:16px;min-height:50px}
-    button.ghost{min-height:50px}
-    .chip{padding:11px 17px;font-size:14.5px;min-height:46px;
-          display:inline-flex;align-items:center;justify-content:center}
-    .verdict{font-size:15px;padding:13px 14px}
-    .grid2{grid-template-columns:1fr;gap:14px}
-    canvas{max-width:100%}
-  }
+  /* ---------- 竖屏：与主页同一套判断（body.kind-portrait） ---------- */
+  body.kind-portrait .wrap{padding:16px 12px 50px}
+  body.kind-portrait h1{font-size:19px}
+  body.kind-portrait .lead{font-size:12.5px;margin-bottom:16px}
+  body.kind-portrait .card{padding:15px;border-radius:15px;margin-bottom:12px}
+  body.kind-portrait .row{display:grid;grid-template-columns:repeat(2,1fr);gap:9px}
+  body.kind-portrait #when{grid-column:1 / -1;width:100%;padding:14px 12px;font-size:16px}
+  body.kind-portrait button{padding:15px 10px;font-size:15.5px;min-height:50px;width:100%}
+  body.kind-portrait .chip{padding:12px 8px;font-size:14.5px;min-height:46px;width:100%;
+        display:inline-flex;align-items:center;justify-content:center}
+  body.kind-portrait .verdict{font-size:15px;padding:13px 14px}
+  body.kind-portrait .grid2{grid-template-columns:1fr;gap:14px}
+  body.kind-portrait canvas{max-width:100%}
 </style>
 </head>
 <body>
@@ -249,6 +246,15 @@
       canon: canon, hash: C.sha256Hex(canon)
     });
   }
+
+  // 与主页完全一致：只按长宽比判断横竖屏，整页共用一个 body 类
+  function applyKind() {
+    var land = (window.innerWidth / window.innerHeight) > 1;
+    document.body.classList.toggle('kind-portrait', !land);
+    document.body.classList.toggle('kind-landscape', land);
+  }
+  applyKind();
+  window.addEventListener('resize', applyKind);
 
   function fillNow() {
     var d = new Date();
