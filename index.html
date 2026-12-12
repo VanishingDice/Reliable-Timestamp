@@ -397,6 +397,7 @@
     var land = state.kind === 'landscape';
     var cx = W / 2;
     var narrow = !land;                   // 竖屏版式（大字号、全部拆行）
+    var hyL = (state.minimal && land) ? Math.round(H * 0.06) : 0;  // 横屏全屏：只把顶部文字下移
 
     ctx.fillStyle = T.bg; ctx.fillRect(0, 0, W, H);
 
@@ -422,7 +423,7 @@
       offset = Math.max(0, Math.round(H / 2 - (78 + dy + extra) / 2) - (narrow ? 110 : 40));
     }
     ctx.save();
-    ctx.translate(0, offset + (state.minimal && land ? Math.round(H * 0.05) : 0));
+    ctx.translate(0, offset);
 
     ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
     var dateStr = fmtLocal(now).slice(0, 10);
@@ -444,17 +445,17 @@
       ctx.fillRect(cx - 240, 596 + hy, 480, 1);
     } else {
       ctx.fillStyle = T.ink; ctx.font = '400 ' + (land ? 22 : 24) + 'px ' + UI;
-      ctx.fillText('可信时间戳', cx, land ? 70 : 78);
+      ctx.fillText('可信时间戳', cx, (land ? 70 : 78) + hyL);
 
       ctx.fillStyle = T.ink; ctx.font = '600 ' + (land ? 54 : 56) + 'px ' + MONO;
-      ctx.fillText(fmtLocal(now), cx, land ? 152 : 158);
+      ctx.fillText(fmtLocal(now), cx, (land ? 152 : 158) + hyL);
 
       ctx.fillStyle = rgba(T.dim, 0.85); ctx.font = '15px ' + UI;
       ctx.fillText(WEEK[now.getDay()] + '　UTC' + fmtISO(now).slice(19) +
-        '　unix ' + Math.floor(now.getTime() / 1000), cx, land ? 190 : 200);
+        '　unix ' + Math.floor(now.getTime() / 1000), cx, (land ? 190 : 200) + hyL);
 
       ctx.fillStyle = rgba(T.line, 0.9);
-      ctx.fillRect(cx - 180, land ? 216 : 228, 360, 1);
+      ctx.fillRect(cx - 180, (land ? 216 : 228) + hyL, 360, 1);
     }
 
     drawPattern(ctx, cx - patSize / 2, py, patSize, hash, T);
