@@ -362,6 +362,18 @@
       var gap = Math.max(10, Math.round((H - headerBottom - drandH - btnH - patSize) / 2));
       py = headerBottom + gap;
       dy = py + patSize + gap;
+      // 兜底：无论视口怎么算，都不许和底部的退出按钮重叠
+      var bottomLimit = H - btnH - 8;
+      if (dy + drandH > bottomLimit) {
+        var over = (dy + drandH) - bottomLimit;
+        py -= over; dy -= over;
+        if (py < headerBottom + 10) {           // 上方也不许压到头部
+          var squeeze = (headerBottom + 10) - py;
+          patSize = Math.max(120, patSize - squeeze);
+          py = headerBottom + 10;
+          dy = py + patSize + Math.max(10, Math.round(gap * 0.6));
+        }
+      }
     } else {
       py = headerBottom + 34 * S;
       dy = py + patSize + 64 * S;
