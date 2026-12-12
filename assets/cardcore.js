@@ -22,16 +22,96 @@
     chain: '52db9ba70e0cc0f6eaf7803dd07447a1f5477735fd3f661792ba94600c84e971',
     genesis: 1692803367,
     period: 3,
+    // 三台官方 relay，按实测延迟排序；谁先回用谁
+    relays: [
+      'https://drand.cloudflare.com',
+      'https://api.drand.sh',
+      'https://api2.drand.sh'
+    ],
     roundFor: function (ms) {
       return Math.floor((ms / 1000 - DRAND.genesis) / DRAND.period) + 1;
     },
     timeOf: function (round) {
       return (DRAND.genesis + DRAND.period * (round - 1)) * 1000;
     },
+    urlAt: function (relay, round) {
+      return relay + '/' + DRAND.chain + '/public/' + round;
+    },
     url: function (round) {
-      return 'https://api.drand.sh/' + DRAND.chain + '/public/' + round;
+      return DRAND.urlAt(DRAND.relays[0], round);
     }
   };
+
+  /* -------------------------- 轮次缓存 -------------------------- */
+  // 同一秒重复渲染（换主题/全屏/改尺寸）不必再打网络；断网时也能重画刚出过的卡
+  var CACHE_KEY = 'photoanchor:rounds';
+  var CACHE_MAX = 200;
+
+  function loadCache() {
+    try {
+      return JSON.parse((typeof localStorage !== 'undefined' && localStorage.getItem(CACHE_KEY)) || '{}');
+    } catch (e) { return {}; }
+  }
+  function saveCache(c) {
+    try {
+      var keys = Object.keys(c);
+      if (keys.length > CACHE_MAX) {
+        keys.sort(function (a, b) { return c[a].at - c[b].at; })
+          .slice(0, keys.length - CACHE_MAX)
+          .forEach(function (k) { delete c[k]; });
+      }
+      if (typeof localStorage !== 'undefined') localStorage.setItem(CACHE_KEY, JSON.stringify(c));
+    } catch (e) { /* 无痕模式等，忽略 */ }
+  }
+  function cacheGet(round) {
+    var c = loadCache()[String(round)];
+    return c ? c : null;
+  }
+  function cachePut(round, randomness) {
+    var c = loadCache();
+    c[String(round)] = { randomness: randomness, at: Date.now() };
+    saveCache(c);
+  }
+
+  /**
+   * 取某一轮的 randomness：
+   *   0. 先查本地缓存
+   *   1. 依次试三台 relay，单台 2s 超时，整体 5s 预算
+   * 返回 {round, randomness, relay, ms, cached}
+   */
+  function fetchRound(round, budgetMs) {
+    var hit = cacheGet(round);
+    if (hit) {
+      return Promise.resolve({ round: round, randomness: hit.randomness, relay: 'cache', ms: 0, cached: true });
+    }
+    var relays = DRAND.relays.slice();
+    var deadline = Date.now() + (budgetMs || 5000);
+
+    function attempt(i) {
+      if (i >= relays.length || Date.now() > deadline) {
+        return Promise.reject(new Error('三台 relay 都没取到第 ' + round + ' 轮'));
+      }
+      var relay = relays[i], t0 = Date.now();
+      var ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+      var timer = setTimeout(function () { if (ctl) ctl.abort(); }, 2000);
+      var opts = { cache: 'no-store' };
+      if (ctl) opts.signal = ctl.signal;
+      return fetch(DRAND.urlAt(relay, round), opts).then(function (r) {
+        clearTimeout(timer);
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      }).then(function (b) {
+        if (!b || String(b.round) !== String(round)) throw new Error('轮次对不上');
+        cachePut(round, b.randomness);
+        return { round: b.round, randomness: b.randomness, relay: relay, ms: Date.now() - t0, cached: false };
+      }).catch(function (e) {
+        clearTimeout(timer);
+        if (Date.now() > deadline) throw e;
+        return attempt(i + 1);
+      });
+    }
+    return attempt(0);
+  }
 
   /* ============================ SHA-256 ============================ */
 
@@ -358,6 +438,8 @@
     SCHEME: SCHEME,
     SCHEME_V3: SCHEME_V3,
     DRAND: DRAND,
+    fetchRound: fetchRound,
+    cacheGet: cacheGet,
     timeCanonical: timeCanonical,
     LAYOUT: LAYOUT,
     sha256Bytes: sha256Bytes,

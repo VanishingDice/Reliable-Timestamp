@@ -55,7 +55,7 @@
     <a href="index.html" id="back">← 回主页</a>
   </header>
   <p class="lead">
-    输入卡片上那个时间（精确到秒），这里会用同一套规则重算出那一秒应有的图案与 ID。
+    输入卡片上那个时间（精确到秒），这里会用同一套规则重算出那一秒应有的图案。
     因为 drand 每 3 秒出一轮、轮次能由时间直接算出，所以任何人、任何机器都会得到同一张图。
   </p>
 
@@ -85,17 +85,9 @@
   </div>
 
   <div class="card">
-    <h2>和手头的卡片对一对（可选）</h2>
-    <input type="text" id="claim" placeholder="粘贴卡片上的 ID，或安全码，例如  WTA3V-KM0FE-46DGC-TMEN8-QHKPJ-3">
-    <p class="hint" style="margin:10px 0 0">
-      填了就和重算结果比对：一致说明这张卡确实属于它上面写的那一秒。
-    </p>
-  </div>
-
-  <div class="card">
     <h2>为什么这样能验</h2>
     <p class="hint" style="margin:0">
-      ID = SHA-256(「时间 + 该时刻的 drand 轮次」)，图案由 ID 派生。drand 第 r 轮在
+      图案 = SHA-256(「时间 + 该时刻的 drand 轮次」) 派生出的哈希直接画出来的。drand 第 r 轮在
       `genesis + 3×(r−1)` 发布、永不改变，所以：<br>
       ① 时间 → 轮次 → 值，是唯一且可重放的，任何人离线也能复算；<br>
       ② 伪造一个"更早"的时间没有意义——那个轮次的随机值在那一刻还不存在。
@@ -177,7 +169,7 @@
         ctx.beginPath(); ctx.moveTo(inner + k * step, inner); ctx.lineTo(inner + k * step, N - inner); ctx.stroke();
         ctx.beginPath(); ctx.moveTo(inner, inner + k * step); ctx.lineTo(N - inner, inner + k * step); ctx.stroke();
       }
-      var gap = n >= 7 ? 2 : 0;
+      var gap = 0;
       ctx.fillStyle = 'rgb(' + ic.fg.join(',') + ')';
       for (var r = 0; r < n; r++) {
         for (var c = 0; c < n; c++) {
@@ -191,34 +183,19 @@
 
   function render(res) {
     last = res;
-    drawPattern(res.id.full);
+    drawPattern(res.hash);
 
     $('out').style.display = 'block';
-    var claim = ($('claim').value || '').replace(/\s/g, '').toUpperCase();
-
     var v = $('verdict');
-    if (claim) {
-      var norm = claim.replace(/-/g, '');
-      var same = norm === res.id.grouped.replace(/-/g, '')
-        || norm === res.id.id
-        || (norm.length >= 10 && res.id.id.indexOf(norm) >= 0);
-      v.className = 'verdict ' + (same ? 'ok' : 'bad');
-      v.textContent = same ? '✓ 一致 —— 这张卡属于它写的那一秒'
-                           : '✗ 不一致 —— 卡片时间和这行 ID 对不上';
-    } else {
-      v.className = 'verdict ok';
-      v.textContent = '✓ 已重算：这一秒的图案与 ID 如下';
-    }
+    v.className = 'verdict ok';
+    v.textContent = '✓ 已重算：这一秒的图案如下，和手上的卡片对着看';
 
     $('info').innerHTML =
       '<div><span class="k">时间</span><span class="mono">' + res.iso + '</span></div>' +
       '<div><span class="k">drand 轮次</span><span class="mono">#' + res.round +
         '（发布于 ' + fmtLocal(D.timeOf(res.round)) + '）</span></div>' +
       '<div><span class="k">randomness</span><span class="mono">' + res.randomness + '</span></div>' +
-      '<div><span class="k">图像 ID</span><span class="mono" style="color:var(--accent);font-size:14px">' +
-        res.id.grouped + '</span></div>' +
-      '<div><span class="k">安全码</span><span class="mono">' + res.safety.slice(0, 6).join(' ') +
-        ' ' + res.safety.slice(6).join(' ') + '</span></div>' +
+      '<div><span class="k">取值方式</span><span class="mono">' + res.via + '</span></div>' +
       '<div><span class="k">复算用串</span><span class="mono" style="font-size:11px">' +
         res.canon.replace(/\n/g, '<br>') + '</span></div>';
     window.__ready = true;
@@ -229,33 +206,28 @@
     if (!val) return;
     var d = new Date(val);
     if (isNaN(d.getTime())) return;
-    var ms = d.getTime();
-    var round = D.roundFor(ms);
+    var round = D.roundFor(d.getTime());
     var iso = fmtISO(d);
 
     $('out').style.display = 'block';
     $('verdict').className = 'verdict wait';
     $('verdict').textContent = '正在取 drand 第 ' + round + ' 轮…';
 
-    fetch(D.url(round), { cache: 'no-store' })
-      .then(function (r) {
-        if (!r.ok) throw new Error('HTTP ' + r.status);
-        return r.json();
-      })
-      .then(function (b) {
-        var canon = C.timeCanonical(iso, { round: b.round, randomness: b.randomness });
-        var id = C.makeId(canon);
-        render({
-          iso: iso, round: b.round, randomness: b.randomness,
-          canon: canon, id: id, safety: C.safetyNumber(id.full)
-        });
-      })
-      .catch(function (e) {
-        $('verdict').className = 'verdict bad';
-        $('verdict').textContent = '取不到第 ' + round + ' 轮（' + e.message + '）。' +
-          '多半是这个时间还没到，或者网络不通。';
-        window.__ready = true;
-      });
+    C.fetchRound(round).then(function (dd) {
+      finish(iso, dd, dd.cached ? '本地缓存' : dd.relay.replace('https://', ''));
+    }).catch(function (e) {
+      $('verdict').className = 'verdict bad';
+      $('verdict').textContent = '三台 relay 都没取到第 ' + round + ' 轮（' + e.message + '）。换网络后重试。';
+      window.__ready = true;
+    });
+  }
+
+  function finish(iso, dd, via) {
+    var canon = C.timeCanonical(iso, { round: dd.round, randomness: dd.randomness });
+    render({
+      iso: iso, round: dd.round, randomness: dd.randomness, via: via,
+      canon: canon, hash: C.sha256Hex(canon)
+    });
   }
 
   function fillNow() {
@@ -266,7 +238,6 @@
 
   $('go').addEventListener('click', go);
   $('now').addEventListener('click', function () { fillNow(); go(); });
-  $('claim').addEventListener('input', function () { if (last) render(last); });
 
   // 支持 ?t=2026-12-13T01:26:34 直接带入时间
   if (q.get('t')) {
@@ -274,7 +245,6 @@
   } else {
     fillNow();
   }
-  if (q.get('id')) $('claim').value = q.get('id');
   setTimeout(go, 60);
 })();
 </script>

@@ -239,7 +239,7 @@ node tools/shot.mjs "file:///<项目路径>/index.html?shot=1" demo/card.png 108
 
 ## 待办
 
-- [ ] 页脚换成真实仓库地址
+- [x] 页脚换成真实仓库地址 → https://github.com/VanishingDice/Reliable-Timestamp
 - [ ] 卡片角落加二维码，扫码直达 `verify.html?p=<id>`
 - [ ] 接 RFC3161（`rfc3161.ai.moda` 实测可用）给「生成动作」本身出证
 - [ ] 闭市时段自动隐藏行情行，只留 A 级信标
