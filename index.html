@@ -116,6 +116,10 @@
   body.kind-portrait .card h2{font-size:13px;margin-bottom:10px}
   body.kind-portrait .hint{font-size:13px;line-height:1.7}
   body.kind-portrait .bottombar .tiny{font-size:11px}
+  /* 全屏：整页去掉所有内边距，保证画布左右严格居中 */
+  html.full .app,html.full .stage{width:100vw !important;height:100vh !important;
+        max-width:none !important;padding:0 !important;margin:0 !important;display:block !important}
+  html.full canvas{display:block;margin:0 !important}
 </style>
 </head>
 <body>
@@ -359,7 +363,9 @@
       }
       topPad = safeTop + Math.max(0, Math.round((usable - total) / 2));
       py = topPad + hdrH + gapMin;
-      dy = py + patSize + gapMin;
+      // 让「图案底 → 大号数字顶部」的视觉间距，等于「分隔线 → 图案顶」的间距
+      var txtAsc = Math.round(0.72 * 38 * S);
+      dy = py + patSize + gapMin + txtAsc;
     } else {
       py = 242 * S + 34 * S;
       dy = py + patSize + 64 * S;
