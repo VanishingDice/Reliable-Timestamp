@@ -325,7 +325,6 @@
     // 画布坐标 = CSS 像素：宽度用实测，字号直接用 px，天然跟屏宽走
     var W = state.minimal ? vw : Math.min(availW, 520);
     var H = state.minimal ? vh : Math.round(W * 2.05);
-    var topPad = state.minimal ? Math.round(H * 0.085) : 0;   // 顶部留出状态栏/挖孔
     var dpr = window.devicePixelRatio || 1;
     cv.width = Math.round(W * dpr);
     cv.height = Math.round(H * dpr);
@@ -341,6 +340,32 @@
     var F = function (n) { return Math.round(n * S) + 'px '; };
     ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
 
+    /* —— 先算版式，再绘制 ——
+       竖屏：整块（头部+图案+轮次块）在「安全区底部 ~ 退出按钮上方」之间真正居中 */
+    var hdrH = 242 * S;                                    // 头部净高（到分隔线）
+    var patSize = Math.round(W * (state.minimal ? 0.72 : 0.62));
+    var drandH = 150 * S;
+    var btnH = state.minimal ? 92 * S : 0;
+    var gapMin = Math.round(26 * S);
+    var topPad = 0, py, dy;
+
+    if (state.minimal) {
+      var safeTop = Math.round(H * 0.085);                 // 状态栏 / 挖孔
+      var usable = H - safeTop - btnH - 10;                // 去掉底部按钮后的可用高度
+      var total = hdrH + gapMin * 2 + patSize + drandH;
+      if (total > usable) {                                // 放不下就先缩图案
+        patSize = Math.max(140, Math.round(usable - hdrH - gapMin * 2 - drandH));
+        total = hdrH + gapMin * 2 + patSize + drandH;
+      }
+      topPad = safeTop + Math.max(0, Math.round((usable - total) / 2));
+      py = topPad + hdrH + gapMin;
+      dy = py + patSize + gapMin;
+    } else {
+      py = 242 * S + 34 * S;
+      dy = py + patSize + 64 * S;
+    }
+    var headerBottom = hdrH + topPad;
+
     // —— 头部 ——
     ctx.fillStyle = T.ink; ctx.font = '400 ' + F(24) + UI;
     ctx.fillText('可信时间戳', cx, 44 * S + topPad);
@@ -352,32 +377,6 @@
     ctx.fillText('unix ' + Math.floor(now.getTime() / 1000), cx, 220 * S + topPad);
     ctx.fillStyle = rgba(T.line, 0.9);
     ctx.fillRect(W * 0.12, 242 * S + topPad, W * 0.76, 1);
-
-    // —— 图案 + 轮次块 ——
-    var headerBottom = 242 * S + topPad;
-    var patSize = Math.round(W * (state.minimal ? 0.72 : 0.62));
-    var drandH = 150 * S, btnH = state.minimal ? 92 * S : 0;
-    var py, dy;
-    if (state.minimal) {
-      var gap = Math.max(10, Math.round((H - headerBottom - drandH - btnH - patSize) / 2));
-      py = headerBottom + gap;
-      dy = py + patSize + gap;
-      // 兜底：无论视口怎么算，都不许和底部的退出按钮重叠
-      var bottomLimit = H - btnH - 8;
-      if (dy + drandH > bottomLimit) {
-        var over = (dy + drandH) - bottomLimit;
-        py -= over; dy -= over;
-        if (py < headerBottom + 10) {           // 上方也不许压到头部
-          var squeeze = (headerBottom + 10) - py;
-          patSize = Math.max(120, patSize - squeeze);
-          py = headerBottom + 10;
-          dy = py + patSize + Math.max(10, Math.round(gap * 0.6));
-        }
-      }
-    } else {
-      py = headerBottom + 34 * S;
-      dy = py + patSize + 64 * S;
-    }
     drawPattern(ctx, cx - patSize / 2, py, patSize, hash, T);
 
     if (dd) {
