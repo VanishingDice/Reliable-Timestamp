@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>指数锚 · 时间戳卡片</title>
+<style>
+  :root{--bg:#080a0f;--panel:#11151d;--line:#1e2532;--fg:#e8edf6;--dim:#8894a8;
+        --accent:#4da3ff;--ok:#38d39f;--bad:#ff5d5d;--warn:#ffb020}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);
+       font:14px/1.6 "Microsoft YaHei","Segoe UI",system-ui,sans-serif}
+  .app{max-width:1520px;margin:0 auto;padding:28px 22px 60px;
+       display:grid;grid-template-columns:minmax(0,720px) 400px;gap:28px}
+  @media (max-width:1180px){.app{grid-template-columns:1fr}}
+  h1{font-size:20px;margin:0}
+  .sub{color:var(--dim);font-size:12px;margin:4px 0 18px}
+  canvas{width:100%;height:auto;border-radius:14px;border:1px solid var(--line);display:block;
+         box-shadow:0 18px 50px rgba(0,0,0,.55)}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+  .card h2{font-size:13px;margin:0 0 10px;color:var(--dim);font-weight:600;letter-spacing:.4px}
+  button{background:var(--accent);color:#04121f;border:0;border-radius:9px;padding:10px 16px;
+         font:inherit;font-weight:600;cursor:pointer}
+  button.ghost{background:transparent;color:var(--fg);border:1px solid var(--line)}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  .row{display:flex;gap:9px;flex-wrap:wrap}
+  ul.src{list-style:none;margin:0;padding:0;font-size:12.5px}
+  ul.src li{display:flex;gap:8px;padding:5px 0;border-bottom:1px solid #171d28;align-items:baseline}
+  ul.src li:last-child{border:0}
+  .dot{width:7px;height:7px;border-radius:50%;flex:0 0 7px;background:var(--dim);margin-top:7px}
+  .dot.ok{background:var(--ok)} .dot.bad{background:var(--bad)} .dot.wait{background:var(--warn)}
+  .nm{flex:1;min-width:0}
+  .val{font-family:Consolas,monospace;font-size:11.5px;color:var(--dim);text-align:right}
+  .hint{color:var(--dim);font-size:12px;line-height:1.75}
+  .idbox{font-family:Consolas,monospace;font-size:15px;letter-spacing:.4px;color:var(--accent);word-break:break-all}
+  /* 截图模式：只留卡片，方便无头浏览器出图 */
+  html.shot body{background:#000}
+  html.shot .app{display:block;padding:0;max-width:none;width:1080px}
+  html.shot .app>div:nth-child(2){display:none}
+  html.shot h1,html.shot .sub{display:none}
+  html.shot canvas{width:1080px;border:0;border-radius:0;box-shadow:none;margin:0;display:block}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <div>
+    <h1>指数锚 · 时间戳卡片</h1>
+    <p class="sub">时间（精确到秒）+ 此刻的公开行情与密码学信标 → 一个任何人都能复算的 ID 与图案</p>
+    <canvas id="cv" width="1080" height="1560"></canvas>
+  </div>
+
+  <div>
+    <div class="card">
+      <h2>操作</h2>
+      <div class="row">
+        <button id="gen">重新生成</button>
+        <button id="save" class="ghost" disabled>下载 PNG</button>
+        <button id="saveJson" class="ghost" disabled>证明 JSON</button>
+      </div>
+      <p class="hint" style="margin:12px 0 0" id="status">正在取数…</p>
+    </div>
+
+    <div class="card">
+      <h2>数据源</h2>
+      <ul class="src" id="srclist"></ul>
+    </div>
+
+    <div class="card">
+      <h2>图像 ID</h2>
+      <div class="idbox" id="idbox">—</div>
+      <p class="hint" style="margin:10px 0 0">
+        SHA-256(规范化数据串) 取前 125 bit，Crockford Base32 编码 + 1 位校验。
+        中间图案由同一份哈希导出，所以 ID 与图案互为对方的指纹。
+      </p>
+    </div>
+
+    <div class="card">
+      <h2>它到底证明了什么</h2>
+      <p class="hint" style="margin:0">
+        · <b>drand / NIST</b>：门限签名的密码学随机值，时刻未到就不存在，事后可验签重放。<br>
+        · <b>比特币</b>：区块高度与哈希，需要真实算力才能产生。<br>
+        · <b>行情</b>：盘中每 3 秒变一次；<b>闭市后冻结</b>，此时只是参考，不提供秒级不可伪造性。<br>
+        · 由此算出的 ID 印在图上，意味着这张卡<b>不可能早于那个时刻</b>被造出来。
+      </p>
+    </div>
+  </div>
+</div>
+
+<script src="assets/cardcore.js"></script>
+<script>
+(function () {
+  if (location.search.indexOf('shot') >= 0) document.documentElement.className = 'shot';
+  var C = window.CardCore;
+  var $ = function (id) { return document.getElementById(id); };
+
+  var DRAND_CHAIN = '52db9ba70e0cc0f6eaf7803dd07447a1f5477735fd3f661792ba94600c84e971';
+  var DRAND_GENESIS = 1692803367, DRAND_PERIOD = 3;
+
+  var MARKETS = [
+    { sym: 'sh000001', id: 'sse',    name: '上证指数',  code: '000001' },
+    { sym: 'sz399001', id: 'szse',   name: '深证成指',  code: '399001' },
+    { sym: 'sh000300', id: 'csi300', name: '沪深300',   code: '000300' },
+    { sym: 'sh000905', id: 'csi500', name: '中证500',   code: '000905' },
+    { sym: 'sh000688', id: 'star50', name: '科创50',    code: '000688' },
+    { sym: 'hkHSI',    id: 'hsi',    name: '恒生指数',  code: 'HSI'    },
+    { sym: 'usIXIC',   id: 'ixic',   name: '纳斯达克',  code: 'IXIC'   }
+  ];
+
+  var WEEK = ['星期日','星期一','星期二','星期三','星期四','星期五','星期六'];
+
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function fmtLocal(d) {
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) +
+      ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+  }
+  function fmtISO(d) {
+    var off = -d.getTimezoneOffset(), sg = off >= 0 ? '+' : '-';
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) +
+      'T' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds()) +
+      sg + pad(Math.floor(Math.abs(off) / 60)) + ':' + pad(Math.abs(off) % 60);
+  }
+
+  function withTimeout(p, ms, label) {
+    return Promise.race([p, new Promise(function (_, rej) {
+      setTimeout(function () { rej(new Error(label + ' 超时')); }, ms);
+    })]);
+  }
+  function getJSON(url, ms) {
+    return withTimeout(fetch(url, { cache: 'no-store' }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    }), ms || 8000, 'json');
+  }
+  function getGBK(url, ms) {
+    return withTimeout(fetch(url, { cache: 'no-store' }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.arrayBuffer();
+    }), ms || 8000, 'gbk').then(function (b) { return new TextDecoder('gbk').decode(b); });
+  }
+
+  /* ----------------------------- 取数 ----------------------------- */
+
+  function normTime(s) {
+    if (/^\d{14}$/.test(s)) {
+      return s.slice(0,4)+'-'+s.slice(4,6)+'-'+s.slice(6,8)+' '+
+             s.slice(8,10)+':'+s.slice(10,12)+':'+s.slice(12,14);
+    }
+    return (s || '').replace(/\//g, '-');
+  }
+
+  function fmtPrice(v) {
+    var n = parseFloat(v);
+    if (!isFinite(n)) return v;
+    return Math.abs(n) >= 1000 ? n.toFixed(2) : v;
+  }
+
+  function loadMarkets() {
+    var codes = MARKETS.map(function (m) { return m.sym; }).join(',');
+    return getGBK('https://qt.gtimg.cn/q=' + codes).then(function (txt) {
+      var map = {};
+      txt.split(';').forEach(function (seg) {
+        var m = seg.match(/v_([A-Za-z0-9_]+)="([^"]*)"/);
+        if (m) map[m[1]] = m[2].split('~');
+      });
+      var out = [];
+      var today = fmtLocal(new Date()).slice(0, 10);
+      MARKETS.forEach(function (cfg) {
+        var f = map[cfg.sym];
+        if (!f || f.length < 33) return;
+        var at = normTime(f[30]);
+        var fresh = at.slice(0, 10) === today;
+        out.push({
+          id: cfg.id, name: cfg.name, code: cfg.code,
+          value: fmtPrice(f[3]), delta: parseFloat(f[32]) || 0,
+          at: (fresh ? '实时 · ' : '休市 · ') + at,
+          src: 'qt.gtimg.cn', tier: 'B',
+          raw: f.slice(0, 6).join('~') + '~' + f[30] + '~' + f[31] + '~' + f[32]
+        });
+      });
+      return out;
+    });
+  }
+
+  function loadDrand() {
+    var base = 'https://api.drand.sh/' + DRAND_CHAIN + '/public/';
+    return getJSON(base + 'latest', 8000)
+      .then(function (x) { return getJSON(base + x.round, 8000); })   // 锁死 round，避免 latest 漂移
+      .then(function (b) {
+        var t = DRAND_GENESIS + DRAND_PERIOD * (b.round - 1);
+        return {
+          id: 'drand', name: 'drand 随机信标', code: 'quicknet',
+          value: '#' + b.round, delta: null,
+          at: fmtLocal(new Date(t * 1000)) + ' 发布',
+          src: 'api.drand.sh', tier: 'A',
+          raw: 'round=' + b.round + ';randomness=' + b.randomness + ';signature=' + b.signature
+        };
+      });
+  }
+
+  function loadBitcoin() {
+    return getJSON('https://blockstream.info/api/blocks/tip', 8000).then(function (arr) {
+      var b = arr[0];
+      return {
+        id: 'btcblock', name: '比特币最新区块', code: 'height',
+        value: '#' + b.height, delta: null,
+        at: fmtLocal(new Date(b.timestamp * 1000)) + ' 出块',
+        src: 'blockstream.info', tier: 'A',
+        raw: 'height=' + b.height + ';hash=' + b.id + ';timestamp=' + b.timestamp
+      };
+    });
+  }
+
+  function loadBTC() {
+    return getJSON('https://api.coinbase.com/v2/prices/BTC-USD/spot', 7000).then(function (j) {
+      var amt = j.data.amount;
+      return {
+        id: 'btcusd', name: 'BTC/USD 现货', code: 'Coinbase',
+        value: Number(amt).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+        delta: null, at: '抓取即取', src: 'api.coinbase.com', tier: 'B',
+        raw: 'BTC-USD=' + amt
+      };
+    });
+  }
+
+  function loadNIST() {
+    return getJSON('https://beacon.nist.gov/beacon/2.0/pulse/last', 6000).then(function (j) {
+      var p = j.pulse;
+      return {
+        id: 'nist', name: 'NIST 随机信标', code: 'pulse',
+        value: '#' + p.pulseIndex, delta: null,
+        at: (p.timeStamp || '').replace('T', ' ').replace('.000Z', ' UTC'),
+        src: 'beacon.nist.gov', tier: 'A',
+        raw: 'pulseIndex=' + p.pulseIndex + ';outputValue=' + p.outputValue
+      };
+    });
+  }
+
+  var SOURCES = [
+    { key: 'markets',  name: '沪深港美行情', fn: loadMarkets },
+    { key: 'drand',    name: 'drand quicknet', fn: loadDrand },
+    { key: 'btcblock', name: '比特币区块',   fn: loadBitcoin },
+    { key: 'btcusd',   name: 'BTC/USD',      fn: loadBTC },
+    { key: 'nist',     name: 'NIST Beacon',  fn: loadNIST }
+  ];
+
+  var status = {};
+  function paintSources() {
+    $('srclist').innerHTML = SOURCES.map(function (s) {
+      var st = status[s.key] || 'wait';
+      var cls = st === 'ok' ? 'ok' : (st === 'bad' ? 'bad' : 'wait');
+      return '<li><span class="dot ' + cls + '"></span><span class="nm">' + s.name +
+        '</span><span class="val">' + (status[s.key + ':val'] || '…') + '</span></li>';
+    }).join('');
+  }
+
+  function collect() {
+    status = {};
+    SOURCES.forEach(function (s) { status[s.key] = 'wait'; });
+    paintSources();
+    return Promise.all(SOURCES.map(function (s) {
+      return s.fn().then(function (r) {
+        status[s.key] = 'ok';
+        status[s.key + ':val'] = Array.isArray(r) ? (r.length + ' 项') : r.value;
+        return r;
+      }).catch(function (e) {
+        status[s.key] = 'bad';
+        status[s.key + ':val'] = String(e.message || e).slice(0, 18);
+        return null;
+      }).then(function (r) { paintSources(); return r; });
+    })).then(function (res) {
+      var items = [];
+      res.forEach(function (r) {
+        if (!r) return;
+        (Array.isArray(r) ? r : [r]).forEach(function (x) { items.push(x); });
+      });
+      return items;
+    });
+  }
+
+  /* ----------------------------- 绘制 ----------------------------- */
+
+  function roundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  function drawCard(now, items, idInfo) {
+    var W = 1080, H = 1560, PAD = 64;
+    var cv = $('cv');
+    cv.width = W; cv.height = H;
+    var ctx = cv.getContext('2d');
+    var UI = '"Microsoft YaHei","Segoe UI",system-ui,sans-serif';
+    var MONO = 'Consolas,"SF Mono","Courier New",monospace';
+
+    var g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, '#0b0e14'); g.addColorStop(.6, '#0c1017'); g.addColorStop(1, '#080a0f');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+
+    // 顶部
+    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = '#e8edf6'; ctx.font = '600 17px ' + UI;
+    ctx.fillText('指数锚 · PHOTOANCHOR', PAD, 74);
+    ctx.textAlign = 'right'; ctx.fillStyle = '#5f6b80'; ctx.font = '13px ' + MONO;
+    ctx.fillText('card/v2 · 秒级时间锚', W - PAD, 74);
+
+    // 时间（精确到秒）
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#ffffff'; ctx.font = '600 54px ' + MONO;
+    ctx.fillText(fmtLocal(now), PAD, 158);
+
+    ctx.fillStyle = '#8894a8'; ctx.font = '16px ' + UI;
+    ctx.fillText(WEEK[now.getDay()] + '　UTC' + fmtISO(now).slice(19) +
+      '　unix ' + Math.floor(now.getTime() / 1000) + '　本机时钟', PAD, 200);
+
+    ctx.fillStyle = '#1e2532'; ctx.fillRect(PAD, 228, W - PAD * 2, 1);
+
+    // identicon
+    var panel = 450, px = (W - panel) / 2, py = 264;
+    var ic = C.identicon(idInfo.full);
+    roundRect(ctx, px, py, panel, panel, 22);
+    ctx.fillStyle = ic.bg; ctx.fill();
+    ctx.strokeStyle = '#232b3a'; ctx.lineWidth = 1; ctx.stroke();
+
+    var inner = 34, cell = (panel - inner * 2) / 5;
+    // 淡淡的网格，让 5×5 的结构可见
+    ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+    ctx.lineWidth = 1;
+    for (var k = 0; k <= 5; k++) {
+      ctx.beginPath();
+      ctx.moveTo(px + inner + k * cell, py + inner);
+      ctx.lineTo(px + inner + k * cell, py + panel - inner);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(px + inner, py + inner + k * cell);
+      ctx.lineTo(px + panel - inner, py + inner + k * cell);
+      ctx.stroke();
+    }
+    for (var r = 0; r < 5; r++) {
+      for (var c = 0; c < 5; c++) {
+        if (!ic.cell[r][c]) continue;
+        ctx.fillStyle = 'rgb(' + ic.fg[0] + ',' + ic.fg[1] + ',' + ic.fg[2] + ')';
+        ctx.fillRect(px + inner + c * cell, py + inner + r * cell, Math.ceil(cell), Math.ceil(cell));
+      }
+    }
+
+    // ID
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#5f6b80'; ctx.font = '13px ' + UI;
+    ctx.fillText('图像 ID · 由下方全部数据源确定性推导', W / 2, py + panel + 42);
+    ctx.fillStyle = '#4da3ff'; ctx.font = '600 30px ' + MONO;
+    ctx.fillText(idInfo.grouped, W / 2, py + panel + 84);
+
+    // 数据行（行数多时自动压缩行高）
+    var rowsY = py + panel + 128;
+    var rowH = items.length > 9 ? 48 : 56;
+    var yName = Math.round(rowH * 0.40), ySub = Math.round(rowH * 0.80);
+    items.forEach(function (it, i) {
+      var y = rowsY + i * rowH;
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#e8edf6'; ctx.font = '600 17px ' + UI;
+      ctx.fillText(it.name, PAD, y + yName);
+      var nw = ctx.measureText(it.name).width;
+      ctx.fillStyle = '#5f6b80'; ctx.font = '12px ' + MONO;
+      ctx.fillText(it.code, PAD + nw + 10, y + yName);
+
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#ffffff'; ctx.font = '600 24px ' + MONO;
+      ctx.fillText(it.value, 762, y + yName + 2);
+
+      if (it.delta !== null && it.delta !== undefined) {
+        ctx.fillStyle = it.delta >= 0 ? '#ff5d5d' : '#38d39f';
+        ctx.font = '600 16px ' + MONO;
+        ctx.fillText((it.delta >= 0 ? '+' : '') + it.delta.toFixed(2) + '%', 1016, y + yName + 2);
+      }
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#5f6b80'; ctx.font = '11px ' + UI;
+      ctx.fillText(it.src + ' · ' + it.at, PAD, y + ySub);
+
+      ctx.fillStyle = '#161c27'; ctx.fillRect(PAD, y + rowH - 6, W - PAD * 2, 1);
+    });
+
+    // 页脚（固定在底部，行数多少都不影响版式）
+    ctx.fillStyle = '#1e2532'; ctx.fillRect(PAD, H - 152, W - PAD * 2, 1);
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#e8edf6'; ctx.font = '600 22px ' + MONO;
+    ctx.fillText('https://github.com', W / 2, H - 108);
+
+    ctx.fillStyle = '#5f6b80'; ctx.font = '11.5px ' + UI;
+    ctx.fillText('https://qt.gtimg.cn　·　https://api.drand.sh　·　https://blockstream.info', W / 2, H - 76);
+    ctx.fillText('https://api.coinbase.com　·　https://beacon.nist.gov', W / 2, H - 58);
+
+    ctx.fillStyle = '#3d4657'; ctx.font = '11px ' + UI;
+    ctx.fillText('卡片上的每个值都印着来源与取数时刻，任意第三方可按原始接口复算 ID 与图案',
+      W / 2, H - 24);
+  }
+
+  /* ----------------------------- 主流程 ----------------------------- */
+
+  var state = { proof: null, canvas: null };
+
+  function generate() {
+    $('gen').disabled = true;
+    $('status').textContent = '正在取数…';
+    var t0 = Date.now();
+    collect().then(function (items) {
+      $('gen').disabled = false;
+      if (!items.length) { $('status').textContent = '全部数据源失败，检查网络后重试。'; return; }
+
+      var now = new Date();
+      var canon = C.canonical({ iso: fmtISO(now) }, items);
+      var idInfo = C.makeId(canon);
+      drawCard(now, items, idInfo);
+
+      state.canvas = $('cv');
+      state.proof = {
+        v: 2, scheme: C.SCHEME, time: fmtISO(now),
+        id: idInfo.grouped, hash: idInfo.hash,
+        items: items.map(function (it) {
+          return { id: it.id, name: it.name, code: it.code, value: it.value, at: it.at, raw: it.raw };
+        }),
+        canonical: canon
+      };
+      $('idbox').textContent = idInfo.grouped;
+      $('save').disabled = false;
+      $('saveJson').disabled = false;
+      $('status').textContent = '完成：' + items.length + ' 项数据，用时 ' +
+        ((Date.now() - t0) / 1000).toFixed(1) + ' 秒。';
+      window.__ready = true;
+      window.__cardId = idInfo.grouped;
+
+      // 无头浏览器用：把带元数据的成品 PNG 以 base64 吐出来
+      window.__exportPng = function () {
+        return new Promise(function (resolve, reject) {
+          state.canvas.toBlob(function (blob) {
+            blob.arrayBuffer().then(function (buf) {
+              var png = C.appendPngTextChunk(new Uint8Array(buf), 'PhotoAnchorCard', proofText());
+              var s = '', CH = 0x8000;
+              for (var i = 0; i < png.length; i += CH) {
+                s += String.fromCharCode.apply(null, png.subarray(i, i + CH));
+              }
+              resolve(btoa(s));
+            }, reject);
+          }, 'image/png');
+        });
+      };
+    });
+  }
+
+  function download(blob, name) {
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a); a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+  }
+
+  // PNG 的 tEXt 块按规范只能放 Latin-1，所以把非 ASCII 一律转成 \uXXXX 转义再写
+  function proofText() {
+    return JSON.stringify(state.proof).replace(/[\u007f-\uffff]/g, function (c) {
+      return '\\u' + ('0000' + c.charCodeAt(0).toString(16)).slice(-4);
+    });
+  }
+
+  $('gen').addEventListener('click', generate);
+
+  $('save').addEventListener('click', function () {
+    state.canvas.toBlob(function (blob) {
+      blob.arrayBuffer().then(function (buf) {
+        var png = C.appendPngTextChunk(new Uint8Array(buf), 'PhotoAnchorCard', proofText());
+        download(new Blob([png], { type: 'image/png' }),
+          'photoanchor_' + state.proof.id.replace(/-/g, '').slice(0, 10) + '.png');
+      });
+    }, 'image/png');
+  });
+
+  $('saveJson').addEventListener('click', function () {
+    download(new Blob([JSON.stringify(state.proof, null, 2)], { type: 'application/json' }),
+      'photoanchor_' + state.proof.id.replace(/-/g, '').slice(0, 10) + '.json');
+  });
+
+  generate();
+})();
+</script>
+</body>
+</html>

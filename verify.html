@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>指数锚 · 验证</title>
+<style>
+  :root{--bg:#080a0f;--panel:#11151d;--line:#1e2532;--fg:#e8edf6;--dim:#8894a8;
+        --accent:#4da3ff;--ok:#38d39f;--bad:#ff5d5d;--warn:#ffb020}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);
+       font:14px/1.7 "Microsoft YaHei","Segoe UI",system-ui,sans-serif}
+  .wrap{max-width:920px;margin:0 auto;padding:30px 22px 70px}
+  h1{font-size:22px;margin:0 0 6px}
+  .lead{color:var(--dim);margin:0 0 22px;font-size:13px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:14px}
+  .drop{border:1.5px dashed #2f3a4d;border-radius:12px;padding:30px 16px;text-align:center;
+        color:var(--dim);cursor:pointer;transition:.15s}
+  .drop:hover,.drop.hot{border-color:var(--accent);color:var(--fg);background:#0f1520}
+  .drop strong{display:block;color:var(--fg);font-size:16px;margin-bottom:4px}
+  .verdict{font-size:17px;font-weight:700;padding:14px 16px;border-radius:10px;margin-bottom:14px}
+  .verdict.ok{background:#0e2b22;color:var(--ok);border:1px solid #1b4a3a}
+  .verdict.bad{background:#2b1414;color:var(--bad);border:1px solid #4a1b1b}
+  .verdict.warn{background:#2b230e;color:var(--warn);border:1px solid #4a3d1b}
+  ul.checks{list-style:none;padding:0;margin:0}
+  ul.checks li{display:flex;gap:10px;padding:7px 0;border-bottom:1px solid #171d28;font-size:13.5px}
+  ul.checks li:last-child{border:0}
+  .ico{width:16px;flex:0 0 16px;font-weight:700}
+  .ico.ok{color:var(--ok)} .ico.bad{color:var(--bad)} .ico.wait{color:var(--warn)} .ico.skip{color:var(--dim)}
+  .det{color:var(--dim);font-family:Consolas,monospace;font-size:11.5px;word-break:break-all}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  td{padding:6px 0;border-bottom:1px solid #171d28;vertical-align:top}
+  td:first-child{color:var(--dim);width:120px}
+  .mono{font-family:Consolas,monospace;font-size:12px;word-break:break-all}
+  .hint{color:var(--dim);font-size:12px;line-height:1.7}
+  canvas{width:100%;max-width:420px;border-radius:10px;border:1px solid var(--line);display:block;margin-top:12px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>指数锚 · 验证</h1>
+  <p class="lead">
+    拖入卡片 PNG。验证页会：① 用卡片里记录的数据重算 ID 与图案；
+    ② 网络可用时，再去 drand / 比特币的<b>官方接口</b>取同一轮次重放比对——不依赖本站任何服务器。
+  </p>
+
+  <div class="card">
+    <div class="drop" id="drop">
+      <strong>拖入带戳卡片 PNG</strong>
+      证明 JSON 也可以（同一份内容）
+    </div>
+    <input type="file" id="file" accept="image/png,application/json" hidden>
+  </div>
+
+  <div id="result"></div>
+
+  <div class="card" id="previewCard" style="display:none">
+    <div class="hint">卡片原图</div>
+    <canvas id="cv"></canvas>
+  </div>
+</div>
+
+<script src="assets/cardcore.js"></script>
+<script>
+(function () {
+  var C = window.CardCore;
+  var $ = function (id) { return document.getElementById(id); };
+  var CHAIN = '52db9ba70e0cc0f6eaf7803dd07447a1f5477735fd3f661792ba94600c84e971';
+  var GENESIS = 1692803367, PERIOD = 3;
+
+  function show(html) { $('result').innerHTML = html; }
+
+  function line(name, ok, detail, state) {
+    var cls = state || (ok ? 'ok' : 'bad');
+    var ico = cls === 'ok' ? '✓' : (cls === 'bad' ? '✗' : (cls === 'wait' ? '…' : '–'));
+    return '<li><span class="ico ' + cls + '">' + ico + '</span><span>' + name +
+      (detail ? ' <span class="det">' + detail + '</span>' : '') + '</span></li>';
+  }
+
+  function hexRgb(h) {
+    return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+  }
+
+  /* ---- 官方接口重放 ---- */
+  function recheck(proof) {
+    var jobs = [];
+
+    var drandItem = proof.items.filter(function (i) { return i.id === 'drand'; })[0];
+    if (drandItem) {
+      var round = (drandItem.value || '').replace('#', '');
+      jobs.push(
+        fetch('https://api.drand.sh/' + CHAIN + '/public/' + round, { cache: 'no-store' })
+          .then(function (r) { return r.json(); })
+          .then(function (b) {
+            var sig = (drandItem.raw.match(/signature=([0-9a-f]+)/) || [])[1];
+            var rnd = (drandItem.raw.match(/randomness=([0-9a-f]+)/) || [])[1];
+            var same = b.randomness === rnd && b.signature === sig && String(b.round) === String(round);
+            var t = GENESIS + PERIOD * (Number(round) - 1);
+            var cardT = Date.parse(proof.time);
+            var skew = (t * 1000 - cardT) / 1000;   // >0：信标时间比卡面晚 → 本机时钟可能被回拨
+            return {
+              key: 'drand', ok: same,
+              clockOk: !isFinite(skew) || skew <= 15,
+              skewDetail: isFinite(skew)
+                ? '信标 ' + new Date(t * 1000).toISOString().slice(0, 19).replace('T', ' ') +
+                  ' UTC ／ 卡面 ' + proof.time + '（差 ' + skew.toFixed(0) + ' 秒）'
+                : '无法比较',
+              detail: same
+                ? '第 ' + round + ' 轮与官方一致，发布于 ' +
+                  new Date(t * 1000).toISOString().replace('T', ' ').replace('.000Z', ' UTC')
+                : '与官方接口返回不一致（可能被改过）'
+            };
+          })
+          .catch(function (e) { return { key: 'drand', ok: false, skip: true, detail: '官方接口取不到：' + e.message }; })
+      );
+    }
+
+    var bcItem = proof.items.filter(function (i) { return i.id === 'btcblock'; })[0];
+    if (bcItem) {
+      var h = (bcItem.value || '').replace('#', '');
+      jobs.push(
+        fetch('https://blockstream.info/api/block-height/' + h, { cache: 'no-store' })
+          .then(function (r) { return r.text(); })
+          .then(function (hash) {
+            var want = (bcItem.raw.match(/hash=([0-9a-f]+)/) || [])[1];
+            var got = (hash || '').trim();
+            if (!/^[0-9a-f]{64}$/.test(got)) {
+              return { key: 'btcblock', ok: false, skip: true, detail: '接口返回异常：' + got.slice(0, 40) };
+            }
+            var same = got === want;
+            return { key: 'btcblock', ok: same, detail: same ? '高度 ' + h + ' 的区块哈希与官方一致' : '区块哈希对不上' };
+          })
+          .catch(function (e) { return { key: 'btcblock', ok: false, skip: true, detail: '官方接口取不到：' + e.message }; })
+      );
+    }
+    return Promise.all(jobs);
+  }
+
+  /* ---- 图案像素比对 ---- */
+  function checkPixels(proof, bytes) {
+    return new Promise(function (resolve) {
+      var size = C.pngSize(bytes);
+      if (size.width !== 1080 || size.height !== 1560) return resolve({ skip: true });
+      var url = URL.createObjectURL(new Blob([bytes], { type: 'image/png' }));
+      var img = new Image();
+      img.onload = function () {
+        var cv = document.createElement('canvas');
+        cv.width = 1080; cv.height = 1560;
+        var ctx = cv.getContext('2d');
+        ctx.drawImage(img, 0, 0);
+        URL.revokeObjectURL(url);
+        var data;
+        try { data = ctx.getImageData(0, 0, 1080, 1560).data; } catch (e) { return resolve({ skip: true }); }
+
+        var ic = C.identicon(proof.id.replace(/-/g, ''));
+        var px = 315, py = 264, inner = 34, cell = (450 - inner * 2) / 5;
+        var bad = 0;
+        for (var r = 0; r < 5; r++) {
+          for (var c = 0; c < 5; c++) {
+            var x = Math.round(px + inner + c * cell + cell / 2);
+            var y = Math.round(py + inner + r * cell + cell / 2);
+            var o = (y * 1080 + x) * 4;
+            var want = ic.cell[r][c] ? ic.fg : hexRgb(ic.bg);
+            if (Math.abs(data[o] - want[0]) + Math.abs(data[o + 1] - want[1]) + Math.abs(data[o + 2] - want[2]) > 24) bad++;
+          }
+        }
+        resolve({ skip: false, bad: bad });
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); resolve({ skip: true }); };
+      img.src = url;
+    });
+  }
+
+  function render(proof, bytes) {
+    var canon = C.canonical({ iso: proof.time }, proof.items);
+    var id = C.makeId(canon);
+    var idOk = id.grouped === proof.id;
+    var canonOk = !proof.canonical || proof.canonical === canon;
+
+    var head = [
+      line('证明可解析', true, 'card/v2 · ' + proof.items.length + ' 项数据'),
+      line('ID 可由数据串重算', idOk, idOk ? id.grouped : '重算得到 ' + id.grouped),
+      line('规范化字节串一致', canonOk, canonOk ? '' : '与记录的 canonical 不符')
+    ];
+
+    var details =
+      '<div class="card"><div class="hint" style="margin-bottom:8px">卡片内容</div><table>' +
+      '<tr><td>时间</td><td class="mono">' + proof.time + '</td></tr>' +
+      '<tr><td>ID</td><td class="mono" style="color:var(--accent)">' + proof.id + '</td></tr>' +
+      proof.items.map(function (i) {
+        return '<tr><td>' + i.name + '</td><td class="mono">' + i.value +
+          '<br><span class="det">' + i.at + '</span></td></tr>';
+      }).join('') + '</table></div>';
+
+    show('<div class="card"><div class="verdict wait" id="verdict">正在校验…</div>' +
+      '<ul class="checks" id="checks">' + head.join('') + '</ul></div>' + details);
+
+    var tasks = [];
+    if (bytes) {
+      tasks.push(checkPixels(proof, bytes).then(function (r) {
+        return { key: 'pixels', ok: !r.skip && r.bad === 0, skip: r.skip,
+          detail: r.skip ? '尺寸不是 1080×1560，跳过像素比对' : ('25 格中异常 ' + r.bad + ' 格') };
+      }));
+    }
+
+    recheck(proof).then(function (net) {
+      return Promise.all(tasks.concat(net));
+    }).then(function (res) {
+      var extra = res.map(function (r) {
+        if (r.key === 'pixels') {
+          return line('图案与 ID 一致（像素级）', r.ok, r.detail, r.skip ? 'skip' : (r.ok ? 'ok' : 'bad'));
+        }
+        if (r.key === 'drand') {
+          var s = line('drand 官方重放', r.ok, r.detail, r.skip ? 'skip' : (r.ok ? 'ok' : 'bad'));
+          if (!r.skip) s += line('卡面时间没有超前于信标（防回拨本机时钟）',
+            r.clockOk, r.skewDetail, r.clockOk ? 'ok' : 'bad');
+          return s;
+        }
+        var nm = '比特币区块官方重放';
+        return line(nm, r.ok, r.detail, r.skip ? 'skip' : (r.ok ? 'ok' : 'bad'));
+      });
+      document.getElementById('checks').insertAdjacentHTML('beforeend', extra.join(''));
+
+      var hardFail = !idOk || !canonOk ||
+        res.some(function (r) { return !r.ok && !r.skip; }) ||
+        res.some(function (r) { return r.key === 'drand' && !r.skip && r.clockOk === false; });
+      var incomplete = res.some(function (r) { return r.skip; });
+      var v = document.getElementById('verdict');
+      if (hardFail) {
+        v.className = 'verdict bad';
+        v.textContent = '✗ 验证失败：数据被改过，或与官方接口对不上';
+      } else if (incomplete) {
+        v.className = 'verdict warn';
+        v.textContent = '⚠ 本地自洽，但部分官方接口取不到，外部复核未完成';
+      } else {
+        v.className = 'verdict ok';
+        v.innerHTML = '✓ 验证通过 —— 数据自洽，drand 与比特币均已由官方接口复核<br>' +
+          '<span style="font-size:13px;font-weight:400;opacity:.85">没有任何证据表明这张卡早于 ' +
+          proof.time + ' 就已经存在</span>';
+      }
+      window.__ready = true;
+    });
+  }
+
+  function handleBytes(bytes, isJson) {
+    var proof = null;
+    if (isJson) {
+      try { proof = JSON.parse(new TextDecoder().decode(bytes)); } catch (e) {}
+    } else {
+      var raw = C.readPngTextChunk(bytes, 'PhotoAnchorCard');
+      if (raw) { try { proof = JSON.parse(raw); } catch (e) {} }
+    }
+    if (!proof || !proof.items) {
+      show('<div class="card"><div class="verdict bad">读不出证明</div>' +
+        '<p class="hint">这张图不是本工具生成的，或被重新压缩/截图过（PNG 的 tEXt 元数据丢了）。' +
+        '请用原始保存的 PNG，或改用「证明 JSON」。</p></div>');
+      return;
+    }
+    $('previewCard').style.display = 'block';
+    render(proof, isJson ? null : bytes);
+    if (!isJson) {
+      var img = new Image();
+      var url = URL.createObjectURL(new Blob([bytes], { type: 'image/png' }));
+      img.onload = function () {
+        var cv = $('cv');
+        cv.width = img.naturalWidth; cv.height = img.naturalHeight;
+        cv.getContext('2d').drawImage(img, 0, 0);
+        URL.revokeObjectURL(url);
+      };
+      img.src = url;
+    }
+  }
+
+  function handle(file) {
+    if (!file) return;
+    var isJson = /json$/i.test(file.name);
+    file.arrayBuffer().then(function (buf) {
+      handleBytes(new Uint8Array(buf), isJson);
+    });
+  }
+
+  // 演示：?demo=1 时自动读取同目录的 demo/card.png
+  if (location.search.indexOf('demo') >= 0) {
+    fetch('demo/card.png')
+      .then(function (r) { return r.arrayBuffer(); })
+      .then(function (buf) { handleBytes(new Uint8Array(buf), false); })
+      .catch(function () {});
+  }
+
+  $('drop').addEventListener('click', function () { $('file').click(); });
+  $('file').addEventListener('change', function (e) { handle(e.target.files[0]); });
+  ['dragenter', 'dragover'].forEach(function (t) {
+    $('drop').addEventListener(t, function (e) { e.preventDefault(); $('drop').classList.add('hot'); });
+  });
+  ['dragleave', 'drop'].forEach(function (t) {
+    $('drop').addEventListener(t, function (e) { e.preventDefault(); $('drop').classList.remove('hot'); });
+  });
+  $('drop').addEventListener('drop', function (e) {
+    if (e.dataTransfer.files && e.dataTransfer.files[0]) handle(e.dataTransfer.files[0]);
+  });
+})();
+</script>
+</body>
+</html>
