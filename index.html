@@ -319,8 +319,9 @@
     var availW = state.minimal ? vw : ((stage && stage.clientWidth) || (vw - 24));
     var availH = state.minimal ? vh : Math.max(320, vh - 44);
     // 画布坐标 = CSS 像素：宽度用实测，字号直接用 px，天然跟屏宽走
-    var W = Math.min(availW, 520);
-    var H = state.minimal ? Math.round(W * vh / vw) : Math.round(W * 2.05);
+    var W = state.minimal ? vw : Math.min(availW, 520);
+    var H = state.minimal ? vh : Math.round(W * 2.05);
+    var topPad = state.minimal ? Math.round(H * 0.085) : 0;   // 顶部留出状态栏/挖孔
     var dpr = window.devicePixelRatio || 1;
     cv.width = Math.round(W * dpr);
     cv.height = Math.round(H * dpr);
@@ -338,18 +339,18 @@
 
     // —— 头部 ——
     ctx.fillStyle = T.ink; ctx.font = '400 ' + F(24) + UI;
-    ctx.fillText('可信时间戳', cx, 44 * S);
+    ctx.fillText('可信时间戳', cx, 44 * S + topPad);
     ctx.font = '600 ' + F(44) + MONO;
-    ctx.fillText(fmtLocal(now).slice(0, 10), cx, 112 * S);
-    ctx.fillText(fmtLocal(now).slice(11), cx, 164 * S);
+    ctx.fillText(fmtLocal(now).slice(0, 10), cx, 112 * S + topPad);
+    ctx.fillText(fmtLocal(now).slice(11), cx, 164 * S + topPad);
     ctx.fillStyle = rgba(T.dim, 0.85); ctx.font = F(15) + UI;
-    ctx.fillText(WEEK[now.getDay()] + '　UTC' + fmtISO(now).slice(19), cx, 196 * S);
-    ctx.fillText('unix ' + Math.floor(now.getTime() / 1000), cx, 220 * S);
+    ctx.fillText(WEEK[now.getDay()] + '　UTC' + fmtISO(now).slice(19), cx, 196 * S + topPad);
+    ctx.fillText('unix ' + Math.floor(now.getTime() / 1000), cx, 220 * S + topPad);
     ctx.fillStyle = rgba(T.line, 0.9);
-    ctx.fillRect(W * 0.12, 242 * S, W * 0.76, 1);
+    ctx.fillRect(W * 0.12, 242 * S + topPad, W * 0.76, 1);
 
     // —— 图案 + 轮次块 ——
-    var headerBottom = 242 * S;
+    var headerBottom = 242 * S + topPad;
     var patSize = Math.round(W * (state.minimal ? 0.72 : 0.62));
     var drandH = 108 * S, btnH = state.minimal ? 92 * S : 0;
     var py, dy;
