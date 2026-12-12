@@ -295,13 +295,13 @@
   /* ====================== 主题（莫兰迪亮色系） ====================== */
 
   var THEMES = {
-    sand:  { name: '莫兰迪·米', bg: '#f5f2ec', ink: '#3e3a34', dim: '#8b8378', line: '#e0d9cd',
+    sand:  { name: '米', bg: '#f5f2ec', ink: '#3e3a34', dim: '#8b8378', line: '#e0d9cd',
              accent: '#8a7761', panel: '#efeae1', soft: '#e6e0d5' },
-    mist:  { name: '莫兰迪·青', bg: '#eef2f0', ink: '#31403b', dim: '#7d8b86', line: '#d4ddd9',
+    mist:  { name: '青', bg: '#eef2f0', ink: '#31403b', dim: '#7d8b86', line: '#d4ddd9',
              accent: '#6d8a7f', panel: '#e6ece9', soft: '#dde5e1' },
-    rose:  { name: '莫兰迪·粉', bg: '#f7f0ee', ink: '#403633', dim: '#8f807b', line: '#e6d9d5',
+    rose:  { name: '粉', bg: '#f7f0ee', ink: '#403633', dim: '#8f807b', line: '#e6d9d5',
              accent: '#a37e77', panel: '#f1e7e4', soft: '#eadedb' },
-    blue:  { name: '莫兰迪·蓝', bg: '#eff2f6', ink: '#333a45', dim: '#7e8796', line: '#d6dce4',
+    blue:  { name: '蓝', bg: '#eff2f6', ink: '#333a45', dim: '#7e8796', line: '#d6dce4',
              accent: '#6f8099', panel: '#e8ecf2', soft: '#dfe5ee' },
     slate: { name: '墨夜',       bg: '#0b0e14', ink: '#e8edf6', dim: '#8b97ad', line: '#1e2532',
              accent: '#7fa8d9', panel: '#121722', soft: '#1a2130' }
