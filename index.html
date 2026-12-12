@@ -413,7 +413,7 @@
       var avail = H - headerBottom - drandH;
       var gap = Math.max(20, Math.round((avail - patSize) / 2));
       py = headerBottom + gap;
-      dy = py + patSize + gap;
+      dy = py + patSize + (land ? Math.round(gap * 0.66) : gap);   // 横屏下方更靠上
       offset = 0;
     } else {
       py = narrow ? headerBottom + 96 : (land ? 250 : 280);
