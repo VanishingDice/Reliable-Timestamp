@@ -316,7 +316,9 @@
     var T = C.THEMES[state.theme];
     var UI = '"Microsoft YaHei","Segoe UI",system-ui,sans-serif';
     var MONO = 'Consolas,"SF Mono","Courier New",monospace';
-    var vw = window.innerWidth, vh = window.innerHeight;
+    var de = document.documentElement;
+    var vw = de.clientWidth || window.innerWidth;
+    var vh = de.clientHeight || window.innerHeight;   // 模拟器/移动端更准
     var stage = document.querySelector('.stage');
     var availW = state.minimal ? vw : ((stage && stage.clientWidth) || (vw - 24));
     var availH = state.minimal ? vh : Math.max(320, vh - 44);
@@ -335,7 +337,7 @@
     ctx.fillStyle = T.bg; ctx.fillRect(0, 0, W, H);
     var cx = W / 2, dd = state.drand;
     // 所有字号/间距按卡片宽度等比缩放：视觉大小永远一致，不随屏宽漂移
-    var S = W / 375;
+    var S = W / 415;
     var F = function (n) { return Math.round(n * S) + 'px '; };
     ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
 
@@ -361,8 +363,8 @@
       py = headerBottom + gap;
       dy = py + patSize + gap;
     } else {
-      py = headerBottom + 26 * S;
-      dy = py + patSize + 50 * S;
+      py = headerBottom + 34 * S;
+      dy = py + patSize + 64 * S;
     }
     drawPattern(ctx, cx - patSize / 2, py, patSize, hash, T);
 
