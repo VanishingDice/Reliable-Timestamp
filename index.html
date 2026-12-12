@@ -86,10 +86,10 @@
   body.kind-portrait .card{padding:15px;border-radius:15px;margin-bottom:12px}
   body.kind-portrait .card h2{font-size:12.5px;letter-spacing:.8px;margin-bottom:12px}
   body.kind-portrait .row{display:grid;grid-template-columns:repeat(2,1fr);gap:9px}
-  body.kind-portrait .chip{padding:12px 8px;font-size:14.5px;min-height:46px;width:100%;
+  body.kind-portrait .chip{padding:16px 8px;font-size:17px;min-height:56px;width:100%;
         display:inline-flex;align-items:center;justify-content:center}
-  body.kind-portrait .card .row .act{width:100%;text-align:center;min-height:50px;
-        padding:14px 10px;font-size:15.5px}
+  body.kind-portrait .card .row .act{width:100%;text-align:center;min-height:58px;
+        padding:17px 10px;font-size:17px}
   body.kind-portrait .bottombar{padding:4px 12px 12px}
   body.kind-portrait .bottombar .tiny{font-size:10px;line-height:1.8;margin-top:6px}
   body.kind-portrait #enterFull{padding:15px 34px;font-size:17px;min-height:52px;bottom:24px}
@@ -302,24 +302,24 @@
 
     ctx.fillStyle = T.bg; ctx.fillRect(0, 0, W, H);
 
-    var headerBottom = narrow ? 526 : (land ? 216 : 228);
+    var headerBottom = narrow ? 552 : (land ? 216 : 228);
     var patSize = state.minimal
       ? Math.round(Math.min(W, H) * (narrow ? 0.54 : 0.42))
       : (narrow ? Math.round(Math.min(W - 200, H * 0.28))
                 : (land ? 400 : Math.round(Math.min(W - 120, H * 0.40))));
-    // 全屏：竖向均匀铺开
-    var hy = state.minimal ? Math.round(H * 0.12) - 108 : 0;
-    var py = state.minimal ? Math.round((H - patSize) / 2)
-                           : (narrow ? headerBottom + 96 : (land ? 250 : 280));
-    var dy = state.minimal
-      ? (land ? py + patSize + 90 : Math.round(H * 0.74))
-      : py + patSize + 92;
-
-    // 非全屏：整块内容垂直居中；竖屏再上移，给画框内的全屏按钮留位
-    var extra = narrow ? 200 : 76;
-    var contentBottom = dy + extra;
-    var offset = state.minimal ? 0
-      : Math.max(0, Math.round(H / 2 - (78 + contentBottom) / 2) - (narrow ? 110 : 40));
+    // 全屏：图案垂直居中，整块内容再整体居中
+    var hy = 0, offset;
+    if (state.minimal) {
+      py = Math.round((H - patSize) / 2);
+      dy = py + patSize + (land ? 90 : 110);
+      var blockH = (dy + (land ? 110 : 210)) - 108;
+      offset = Math.max(0, Math.round((H - blockH) / 2 - 108));
+    } else {
+      py = narrow ? headerBottom + 96 : (land ? 250 : 280);
+      dy = py + patSize + 92;
+      var extra = narrow ? 250 : 76;
+      offset = Math.max(0, Math.round(H / 2 - (78 + dy + extra) / 2) - (narrow ? 110 : 40));
+    }
     ctx.save();
     ctx.translate(0, offset);
 
@@ -328,19 +328,19 @@
     var timeStr = fmtLocal(now).slice(11);
 
     if (narrow) {
-      ctx.fillStyle = T.ink; ctx.font = '400 48px ' + UI;
+      ctx.fillStyle = T.ink; ctx.font = '400 62px ' + UI;
       ctx.fillText('可信时间戳', cx, 108 + hy);
 
-      ctx.fillStyle = T.ink; ctx.font = '600 86px ' + MONO;
-      ctx.fillText(dateStr, cx, 236 + hy);
-      ctx.fillText(timeStr, cx, 366 + hy);
+      ctx.fillStyle = T.ink; ctx.font = '600 108px ' + MONO;
+      ctx.fillText(dateStr, cx, 252 + hy);
+      ctx.fillText(timeStr, cx, 386 + hy);
 
-      ctx.fillStyle = rgba(T.dim, 0.85); ctx.font = '29px ' + UI;
-      ctx.fillText(WEEK[now.getDay()] + '　UTC' + fmtISO(now).slice(19), cx, 436 + hy);
-      ctx.fillText('unix ' + Math.floor(now.getTime() / 1000), cx, 484 + hy);
+      ctx.fillStyle = rgba(T.dim, 0.85); ctx.font = '36px ' + UI;
+      ctx.fillText(WEEK[now.getDay()] + '　UTC' + fmtISO(now).slice(19), cx, 456 + hy);
+      ctx.fillText('unix ' + Math.floor(now.getTime() / 1000), cx, 508 + hy);
 
       ctx.fillStyle = rgba(T.line, 0.9);
-      ctx.fillRect(cx - 200, 526 + hy, 400, 1);
+      ctx.fillRect(cx - 220, 552 + hy, 440, 1);
     } else {
       ctx.fillStyle = T.ink; ctx.font = '400 ' + (land ? 22 : 24) + 'px ' + UI;
       ctx.fillText('可信时间戳', cx, land ? 70 : 78);
@@ -362,15 +362,15 @@
     if (dd) {
       var rnd = dd.randomness;
       if (narrow) {
-        ctx.fillStyle = T.ink; ctx.font = '600 76px ' + MONO;
+        ctx.fillStyle = T.ink; ctx.font = '600 96px ' + MONO;
         ctx.fillText(rnd.slice(0, 8), cx, dy);
-        ctx.fillStyle = rgba(T.dim, 0.85); ctx.font = '28px ' + UI;
-        ctx.fillText('drand quicknet · 每 3 秒一轮', cx, dy + 58);
+        ctx.fillStyle = rgba(T.dim, 0.85); ctx.font = '36px ' + UI;
+        ctx.fillText('drand quicknet · 每 3 秒一轮', cx, dy + 72);
         ctx.fillText('第 ' + dd.round + ' 轮 · 发布于 ' + fmtLocal(new Date(D.timeOf(dd.round))),
-          cx, dy + 100);
-        ctx.fillStyle = rgba(T.dim, 0.55); ctx.font = '26px ' + MONO;
-        ctx.fillText(rnd.slice(0, 32), cx, dy + 154);
-        ctx.fillText(rnd.slice(32), cx, dy + 192);
+          cx, dy + 124);
+        ctx.fillStyle = rgba(T.dim, 0.55); ctx.font = '30px ' + MONO;
+        ctx.fillText(rnd.slice(0, 32), cx, dy + 186);
+        ctx.fillText(rnd.slice(32), cx, dy + 228);
       } else {
         ctx.fillStyle = T.ink; ctx.font = '600 ' + (state.minimal ? 40 : 34) + 'px ' + MONO;
         ctx.fillText(rnd.slice(0, 8), cx, dy);

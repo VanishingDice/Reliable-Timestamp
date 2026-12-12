@@ -39,13 +39,12 @@
   .kbd{font-family:Consolas,monospace;font-size:12.5px;color:var(--dim)}
   footer{margin-top:50px;padding-top:16px;border-top:1px solid var(--line);
          font-size:12px;color:var(--dim);text-align:center}
-  @media (max-width:760px){
-    .wrap{padding:22px 14px 70px}
-    h1{font-size:21px}
-    body{font-size:14.5px}
-    pre{font-size:12px;padding:12px}
-    table{font-size:12.5px}
-  }
+  body.kind-portrait .wrap{padding:20px 14px 70px}
+  body.kind-portrait h1{font-size:24px}
+  body.kind-portrait body,body.kind-portrait p,body.kind-portrait li{font-size:16px;line-height:1.9}
+  body.kind-portrait pre{font-size:13px;padding:13px}
+  body.kind-portrait table{font-size:14px}
+  body.kind-portrait code{font-size:13.5px}
 </style>
 </head>
 <body>
@@ -212,6 +211,18 @@ const colors = bytes.map(b =&gt; PALETTE[b % 6]);</code></pre>
     &nbsp;·&nbsp; MIT
   </footer>
 </div>
-<script>window.__ready = true;</script>
+<script>
+  // 与主页/验证页一致：只按长宽比判断横竖屏
+  (function () {
+    function applyKind() {
+      var land = (window.innerWidth / window.innerHeight) > 1;
+      document.body.classList.toggle('kind-portrait', !land);
+      document.body.classList.toggle('kind-landscape', land);
+    }
+    applyKind();
+    window.addEventListener('resize', applyKind);
+    window.__ready = true;
+  })();
+</script>
 </body>
 </html>
