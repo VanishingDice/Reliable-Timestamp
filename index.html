@@ -57,12 +57,7 @@
   html.full #enterFull{display:none}
 
   /* 全屏：只留时间、图案、drand，整页正中 */
-  #exit{position:fixed;right:18px;left:auto;bottom:18px;transform:none;z-index:9;display:none;
-        background:rgba(0,0,0,.06);border:1px solid rgba(0,0,0,.12);color:inherit;
-        border-radius:999px;padding:11px 24px;font:14.5px "Microsoft YaHei",system-ui;
-        cursor:pointer;opacity:.45;transition:.2s}
-  #exit:hover{opacity:1}
-  html.full #exit{display:block}
+  #exit{display:none !important}
   html.full .app>div:nth-child(2){display:none}
   html.full .app{display:flex;align-items:center;justify-content:center;
                  padding:0;margin:0;max-width:none;width:100vw;height:100vh}
@@ -693,6 +688,10 @@
     if (document.fullscreenElement) document.exitFullscreen().catch(function () {});
   }
   $('exit').addEventListener('click', exitFull);
+  // 退出按钮已取消：全屏时点画布任意处（或按 ESC）退出
+  cv.addEventListener('click', function () {
+    if (document.documentElement.classList.contains('full')) exitFull();
+  });
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape' && document.documentElement.classList.contains('full')) exitFull();
   });
