@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>算法说明 · 可信时间戳</title>
+<style>
+  :root{
+    --bg:#f5f2ec; --panel:#efeae1; --line:#e0d9cd; --ink:#3e3a34; --dim:#8b8378;
+    --accent:#8a7761; --soft:#e6e0d5; --code:#f0ece4;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+       font:15px/1.8 "Microsoft YaHei","Segoe UI",system-ui,sans-serif}
+  .wrap{max-width:820px;margin:0 auto;padding:34px 22px 90px}
+  header{display:flex;align-items:baseline;justify-content:space-between;
+         flex-wrap:wrap;gap:10px;margin-bottom:8px}
+  h1{font-size:24px;margin:0;letter-spacing:.5px}
+  a{color:var(--accent)}
+  .lead{color:var(--dim);font-size:13.5px;margin:0 0 26px}
+  h2{font-size:17px;margin:38px 0 10px;padding-top:16px;border-top:1px solid var(--line)}
+  h2:first-of-type{border-top:0;padding-top:0}
+  h3{font-size:14.5px;margin:20px 0 6px;color:var(--ink)}
+  p{margin:9px 0}
+  ul{padding-left:20px;margin:9px 0}
+  li{margin:5px 0}
+  code{font-family:Consolas,"Courier New",monospace;font-size:13px;
+       background:var(--code);border:1px solid var(--line);border-radius:5px;padding:1px 6px}
+  pre{background:var(--code);border:1px solid var(--line);border-radius:10px;
+      padding:14px 16px;overflow:auto;font:12.5px/1.7 Consolas,"Courier New",monospace;margin:12px 0}
+  pre code{background:none;border:0;padding:0;font-size:12.5px}
+  table{width:100%;border-collapse:collapse;margin:12px 0;font-size:13.5px}
+  th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}
+  th{color:var(--dim);font-weight:600;font-size:12.5px}
+  .note{background:var(--panel);border:1px solid var(--line);border-radius:12px;
+        padding:13px 16px;font-size:13px;color:var(--dim);margin:16px 0}
+  .flow{background:var(--panel);border:1px solid var(--line);border-radius:12px;
+        padding:16px;font:12.5px/2 Consolas,monospace;white-space:pre;overflow:auto;color:var(--ink)}
+  .kbd{font-family:Consolas,monospace;font-size:12.5px;color:var(--dim)}
+  footer{margin-top:50px;padding-top:16px;border-top:1px solid var(--line);
+         font-size:12px;color:var(--dim);text-align:center}
+  @media (max-width:760px){
+    .wrap{padding:22px 14px 70px}
+    h1{font-size:21px}
+    body{font-size:14.5px}
+    pre{font-size:12px;padding:12px}
+    table{font-size:12.5px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <h1>算法说明</h1>
+    <a href="index.html">← 回主页</a>
+  </header>
+  <p class="lead">这张卡到底是怎么算出来的：时间怎么变成图案，drand 又是什么。</p>
+
+  <h2>一、整体流程</h2>
+  <div class="flow">当前时间（精确到秒）
+      │
+      ├─► round = floor((t − 1692803367) / 3) + 1      ← drand 轮次，由时间直接算出
+      │
+      ├─► GET /public/{round}  →  { round, randomness(32字节) }
+      │
+      ├─► canonical = "PhotoAnchor/card/v3
+      │                time=&lt;ISO 时间&gt;
+      │                drand=&lt;round&gt;:&lt;randomness&gt;"
+      │
+      ├─► hash = SHA-256(canonical)                    ← 32 字节，不展示
+      │
+      └─► 图案 = identicon(hash, N) 或 色块图(hash)</div>
+  <p>卡片上印的是 <b>时间 + 图案 + 轮次 + randomness</b>。没有「图像 ID」——唯一性由那 64 位十六进制的 randomness 保证（2²⁵⁶ 空间）。</p>
+
+  <h2>二、drand 是什么</h2>
+  <p><a href="https://drand.love" target="_blank" rel="noreferrer">drand</a> 是一个<b>公共随机信标</b>，由 League of Entropy 运营：Cloudflare、Protocol Labs、EPFL、UChile、Kudelski 等 20 家互不隶属的机构，各自持有一片<b>门限 BLS 私钥</b>分片。</p>
+
+  <h3>它怎么工作</h3>
+  <ul>
+    <li>每 <b>3 秒</b>产出一次「轮次」（round）：一个 32 字节随机值 + 一个 48 字节 BLS 签名；</li>
+    <li>签名需要多数节点协作完成，<b>任何单方都无法预测、偏置或伪造</b>；</li>
+    <li>「先承诺、后揭示」（unchained）：每轮的值在该轮之前不存在，出来之后<b>永不改变</b>；</li>
+    <li>任何人都能拿官方公钥<b>离线验签</b>，不需要信任 drand 官网。</li>
+  </ul>
+
+  <h3>轮次 ↔ 时间</h3>
+  <pre><code>genesis = 1692803367   // 2023-08-23T15:09:27Z
+period  = 3            // 秒
+
+t(round) = genesis + 3 × (round − 1)      // 第 round 轮的发布时间
+round(t) = floor((t − genesis) / 3) + 1   // t 这一秒属于哪一轮</code></pre>
+  <p>所以只要知道时间，就能算出轮次，再去取那一轮的值——这是「输入时间即可复算」的前提。</p>
+
+  <h3>我们能自己验吗</h3>
+  <p>能。除了用官方公钥做 BLS 验签外，还有一个便宜的弱校验：quicknet 上 <code>randomness = SHA-256(signature 的 48 字节)</code>。这能排除「relay 随手编了一组不成对的数」，但不能替代验签。</p>
+
+  <div class="note">为什么只用 drand？因为它是唯一一个「某一秒的世界状态」既公开、又免费、又能被任何人重算的东西。行情、比特币、NIST 都试过，它们要么是数据商快照（事后会被修订），要么粒度对不上，最终都降级成了旁证。</div>
+
+  <h2>三、时间怎么变成哈希</h2>
+  <p>把时间与信标拼成一段<b>确定性的字符串</b>，再整体做 SHA-256。字段顺序和格式写死，任何语言都能逐字节重现：</p>
+  <pre><code>PhotoAnchor/card/v3
+time=2026-12-13T02:10:24+08:00
+drand=34765220:4b1b648a7d015e9748a23bb2cd58d8674bb541d5b8180f0e3e7b53c4c3ec0a7f</code></pre>
+  <pre><code>function timeCanonical(iso, drand) {
+  return 'PhotoAnchor/card/v3'
+    + '\ntime=' + iso
+    + '\ndrand=' + (drand ? drand.round + ':' + drand.randomness : 'none');
+}
+
+const hash = sha256Hex(timeCanonical(iso, drand));   // 32 字节的十六进制</code></pre>
+  <p>时间用带时区偏移的 ISO 8601（<code>2026-12-13T02:10:24+08:00</code>），保证「同一秒钟」在任何机器上是同一串字符。</p>
+
+  <h2>四、哈希怎么变成图案</h2>
+  <h3>1）identicon（5×5 / 7×7）</h3>
+  <p>GitHub 头像那一类：<b>N×N 网格、左右镜像</b>，只决定左半边，右半边照抄。</p>
+  <ul>
+    <li>独立列数 <code>k = ceil(N/2)</code>，决定位共 <code>N × k</code> 个（5×5 → 15，7×7 → 28）；</li>
+    <li>再取 <code>SHA-256("pattern|" + hash + "|" + N)</code>，用其中 <code>N×k</code> 个字节给每个位置<b>打分</b>；</li>
+    <li>分数最高的 <code>round(N×k×0.46)</code> 个位置点亮（5×5 → 7 个，7×7 → 13 个），密度固定，图案不会忽胖忽瘦；</li>
+    <li>颜色也来自同一份哈希：色相 = 第 3 个字节 × 360 / 256，饱和度固定 0.34、明度固定 0.56（莫兰迪调子）。</li>
+  </ul>
+  <pre><code>function identicon(hash, N) {          // N = 5 或 7
+  const k = Math.ceil(N / 2);
+  const h = sha256('pattern|' + hash + '|' + N);
+  const slots = [];
+  for (let i = 0; i &lt; N * k; i++) slots.push({ i, v: h[4 + i] });
+  slots.sort((a, b) =&gt; b.v - a.v || a.i - b.i);
+
+  const cell = [...Array(N)].map(() =&gt; Array(N).fill(0));
+  for (let n = 0; n &lt; Math.round(N * k * 0.46); n++) {
+    const idx = slots[n].i;
+    const r = Math.floor(idx / k), c = idx % k;
+    cell[r][c] = 1;
+    cell[r][N - 1 - c] = 1;          // 镜像
+  }
+  const hue = h[2] * 360 / 256;
+  return { cell, fg: hslToRgb(hue, 0.34, 0.56) };
+}</code></pre>
+
+  <h3>2）色块验证图（8×8）</h3>
+  <p>对标 Telegram 的「密钥可视化」：4×4 个格子、每格再分 2×2，共 64 个色块，从 6 色莫兰迪调色板里取色。取两段哈希共 64 字节，每个字节对一个色块索引。</p>
+  <pre><code>const bytes = concat(sha256('mosaic|' + hash), sha256('mosaic2|' + hash)); // 64 B
+const colors = bytes.map(b =&gt; PALETTE[b % 6]);</code></pre>
+
+  <h2>五、熵：图案会不会撞脸</h2>
+  <table>
+    <tr><th>图案</th><th>组合数</th><th>熵</th><th>生日碰撞 50%</th></tr>
+    <tr><td>7×7（点亮 13/28）</td><td>C(28,13) = 3,744 万</td><td>25.2 bit</td><td>约 7,200 张</td></tr>
+    <tr><td>9×9（点亮 21/45）</td><td>C(45,21) ≈ 1.4×10¹²</td><td>40.3 bit</td><td>约 160 万张</td></tr>
+    <tr><td>色块 8×8（六色）</td><td>6⁶⁴ ≈ 2¹⁶⁵</td><td>名义 165 bit</td><td>天文数字</td></tr>
+  </table>
+  <p>所以<b>图案不是指纹，只是「一眼认脸」</b>。真正的唯一标识是卡面上那串 randomness：任意两张卡的值相同，概率约 10⁻⁶¹ 量级。</p>
+
+  <h2>六、为什么它不能被提前伪造</h2>
+  <p>想造一张「时间更早」的卡，就得知道那个时间对应的轮次值——而那个值在那一刻<b>还不存在</b>，要 20 家机构里的多数同时作恶才能伪造。</p>
+  <p>反过来，本机时钟被调早也没用：验证时用同一时间算出轮次，去取那一轮，图案自然对不上。</p>
+  <div class="note">它只能证明<b>不早于</b>。要夹住上界，把成品图的 SHA-256 登记到公开渠道（发帖、上链、RFC3161）即可。</div>
+
+  <h2>七、自己复算一遍</h2>
+  <ol>
+    <li>抄下卡片上的时间（到秒）和那串 randomness（64 位十六进制）；</li>
+    <li>按 <code>round = floor((t − 1692803367) / 3) + 1</code> 算轮次，核对卡面上的 <code>#轮次</code>；</li>
+    <li>拼出上面的三行字符串，做 SHA-256；</li>
+    <li>用第四节的 identicon 算法画一遍，和卡片对照。</li>
+  </ol>
+  <p>懒得写代码的话，打开 <a href="verify.html">验证页</a>输入同一个时间，它会直接画给你看。</p>
+
+  <h2>八、已知局限</h2>
+  <ul>
+    <li>只能证「不早于」，不能证「不晚于」；</li>
+    <li>drand 的 relay 都在境外（Cloudflare），国内可直连但不同网络差异大；</li>
+    <li>图案会撞脸（见第五节），别把它当唯一标识；</li>
+    <li>导出的 PNG 是当前显示尺寸（含 DPR）。</li>
+  </ul>
+
+  <footer>
+    <a href="https://github.com/VanishingDice/Reliable-Timestamp">github.com/VanishingDice/Reliable-Timestamp</a>
+    &nbsp;·&nbsp; <a href="https://drand.love">drand.love</a>
+    &nbsp;·&nbsp; MIT
+  </footer>
+</div>
+<script>window.__ready = true;</script>
+</body>
+</html>

@@ -261,14 +261,19 @@
   }
 
   function identicon(idFull, grid) {
-    var N = grid === 7 ? 7 : 5;
+    var N = (grid === 9 || grid === 7) ? grid : 7;
     var indep = Math.ceil(N / 2);
     var slots = N * indep;
-    var h = sha256Bytes(utf8('pattern|' + idFull + '|' + N));
+    // 9×9 需要 45 个打分字节，单次 SHA-256 只有 32 字节，所以拼两段
+    var a = sha256Bytes(utf8('pattern|' + idFull + '|' + N));
+    var b = sha256Bytes(utf8('pattern2|' + idFull + '|' + N));
+    var h = new Uint8Array(64);
+    h.set(a.subarray(4), 0);
+    h.set(b, 28);
 
     var score = [];
-    for (var i = 0; i < slots; i++) score.push({ i: i, v: h[4 + i] });
-    score.sort(function (a, b) { return b.v - a.v || (a.i - b.i); });
+    for (var i = 0; i < slots; i++) score.push({ i: i, v: h[i] });
+    score.sort(function (x, y) { return y.v - x.v || (x.i - y.i); });
 
     var cell = [];
     for (var r = 0; r < N; r++) {
@@ -283,7 +288,7 @@
       cell[rr][N - 1 - cc] = 1;
     }
 
-    var hue = h[2] * 360 / 256;
+    var hue = a[2] * 360 / 256;
     return { cell: cell, N: N, fg: hslToRgb(hue, 0.34, 0.56), hue: Math.round(hue) };
   }
 
@@ -399,8 +404,8 @@
     return g;
   }
 
-  // 莫兰迪六色，专门给色块验证图用（不跟主题走，保证跨风格可复算）
-  var MOSAIC_PALETTE = ['#8a7761', '#6d8a7f', '#a37e77', '#6f8099', '#b9a48a', '#7d8b86'];
+  // 莫兰迪六色（提亮版），专门给色块验证图用（不跟主题走，保证跨风格可复算）
+  var MOSAIC_PALETTE = ['#b3a08a', '#9cc0b1', '#d3a79e', '#a6bad6', '#dfcfb4', '#b6c6c0'];
 
   /** 4×4 个格子、每格再分 2×2 色块 = 8×8 = 64 个色块，信息量远高于 identicon */
   function mosaic(idFull) {

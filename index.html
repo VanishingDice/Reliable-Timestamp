@@ -64,7 +64,8 @@
   html.full h1,html.full .sub{display:none}
   html.full .stage{width:100vw;height:100vh;justify-content:center}
   html.full canvas{border:0;box-shadow:none;border-radius:0}
-  html.full body{overflow:hidden}
+  html.full body{overflow:hidden;cursor:none}
+  html.full body.cursor-on{cursor:default}
 
   /* 截图模式 */
   html.shot .app{display:block;padding:0;max-width:none}
@@ -73,6 +74,29 @@
   html.shot .stage{display:block}
   html.shot .bottombar{display:none}
   html.shot canvas{border:0;border-radius:0;box-shadow:none;margin:0}
+
+  .more{display:inline-block;margin-top:9px;font-size:12.5px;color:var(--accent);
+        text-decoration:underline;text-underline-offset:3px}
+
+  /* ---------- 竖屏手机 ---------- */
+  @media (max-width: 760px){
+    .app{display:block;padding:10px 12px 6px}
+    h1{display:none}
+    .stage{width:100%}
+    canvas{border-radius:14px;box-shadow:0 8px 26px rgba(90,78,62,.10)}
+    .card{padding:15px;border-radius:15px;margin-bottom:12px}
+    .card h2{font-size:12.5px;letter-spacing:.8px;margin-bottom:12px}
+    .row{gap:10px}
+    .chip{padding:11px 18px;font-size:15px;min-height:46px;
+          display:inline-flex;align-items:center;justify-content:center}
+    .card .row .act{flex:1 1 100%;text-align:center;min-height:50px;
+                    padding:15px 18px;font-size:16px}
+    .bottombar{padding:4px 12px 12px}
+    .bottombar .tiny{font-size:10px;line-height:1.8;margin-top:6px}
+    #enterFull{padding:15px 34px;font-size:17px;bottom:22px;min-height:52px;
+               position:static;transform:none;margin:14px auto 0;display:block;width:fit-content}
+    .hint{font-size:12.5px}
+  }
 </style>
 </head>
 <body>
@@ -114,6 +138,7 @@
         输入同一个时间，都能画出完全一样的图案。<br>
         唯一数据源是 drand quicknet（20 家机构门限签名，每 3 秒一轮）。
       </p>
+      <a class="more" href="algorithm.html">算法细节：drand 是什么、图案怎么画 →</a>
     </div>
   </div>
 </div>
@@ -150,7 +175,7 @@
   };
 
   var state = {
-    theme: 'sand', grid: 5, minimal: startFull, kind: 'portrait',
+    theme: 'sand', grid: 7, minimal: startFull, kind: 'portrait',
     drand: null, now: null, proof: null
   };
 
@@ -159,7 +184,7 @@
     if (q.get('theme') && C.THEMES[q.get('theme')]) state.theme = q.get('theme');
     if (q.get('grid')) {
       var gv = q.get('grid');
-      state.grid = gv === 'mosaic' ? 'mosaic' : (Number(gv) === 7 ? 7 : 5);
+      state.grid = gv === 'mosaic' ? 'mosaic' : (Number(gv) === 9 ? 9 : 7);
     }
     if (q.get('kind') === 'landscape' || q.get('kind') === 'portrait') state.kind = q.get('kind');
   })();
@@ -182,11 +207,23 @@
 
   /* 画布按「实际显示尺寸 × DPR」生成，避免缩放糊 */
   function fitCanvas() {
-    var design = DESIGN[state.kind === 'landscape' ? 'landscape' : 'portrait'];
-    var maxW, maxH;
+    var design, maxW, maxH;
+    var phone = window.innerWidth <= 760;
     if (state.minimal) {
-      maxW = window.innerWidth; maxH = window.innerHeight;
+      // 全屏：设计尺寸直接跟视口同比例，铺满不留边
+      var vw = window.innerWidth, vh = window.innerHeight;
+      design = (vw / vh > 1)
+        ? { w: Math.round(1000 * vw / vh), h: 1000 }
+        : { w: 1080, h: Math.round(1080 * vh / vw) };
+      maxW = vw; maxH = vh;
+    } else if (phone) {
+      // 手机：卡片按手机比例裁短，不再硬塞 1080×1560
+      design = { w: 1080, h: 1440 };
+      var stage0 = document.querySelector('.stage');
+      maxW = (stage0 && stage0.clientWidth) || (window.innerWidth - 24);
+      maxH = Math.max(320, window.innerHeight - 40);
     } else {
+      design = DESIGN[state.kind === 'landscape' ? 'landscape' : 'portrait'];
       var stage = document.querySelector('.stage');
       maxW = stage.clientWidth || (window.innerWidth - 420);
       maxH = Math.max(320, window.innerHeight - 118);
@@ -201,7 +238,7 @@
     var k = cv.width / design.w;
     var ctx = cv.getContext('2d');
     ctx.setTransform(k, 0, 0, k, 0, 0);
-    return { ctx: ctx, W: design.w, H: design.h };
+    return { ctx: ctx, W: design.w, H: design.h, cssW: cssW };
   }
 
   function drawPattern(ctx, x, y, size, idFull, T) {
@@ -263,19 +300,21 @@
     var MONO = 'Consolas,"SF Mono","Courier New",monospace';
     var land = state.kind === 'landscape';
     var cx = W / 2;
+    var narrow = f.cssW < 460;            // 手机竖屏：标题加大、日期与时间分两行
 
     ctx.fillStyle = T.bg; ctx.fillRect(0, 0, W, H);
 
+    var headerBottom = narrow ? 508 : (land ? 216 : 228);
     var patSize = state.minimal
-      ? Math.round(Math.min(W, H) * 0.42)
-      : (land ? 400 : Math.round(Math.min(W - 120, H * 0.40)));
-    var py = state.minimal
-      ? Math.round((H - patSize) / 2 - 60)
-      : (land ? 250 : 280);
+      ? Math.round(Math.min(W, H) * (narrow ? 0.30 : 0.42))
+      : (narrow ? Math.round(Math.min(W - 150, H * 0.30))
+                : (land ? 400 : Math.round(Math.min(W - 120, H * 0.40))));
+    var py = narrow ? headerBottom + 64 : (land ? 250 : 280);
     var dy = py + patSize + (state.minimal ? 96 : 92);
 
     // 让整块内容（标题到 randomness）在卡片里垂直居中
-    var contentBottom = state.minimal ? dy : dy + 76;
+    var extra = narrow ? 300 : 76;
+    var contentBottom = state.minimal ? dy : dy + extra;
     var offset = Math.max(0, Math.round(H / 2 - (78 + contentBottom) / 2));
     // 给浮在底部的「进入全屏」按钮腾出位置
     if (!state.minimal) offset = Math.max(0, offset - 40);
@@ -283,31 +322,64 @@
     ctx.translate(0, offset);
 
     ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-    ctx.fillStyle = T.ink; ctx.font = '600 ' + (land ? 22 : 24) + 'px ' + UI;
-    ctx.fillText('可信时间戳', cx, land ? 70 : 78);
+    var dateStr = fmtLocal(now).slice(0, 10);
+    var timeStr = fmtLocal(now).slice(11);
 
-    ctx.fillStyle = T.ink; ctx.font = '600 ' + (land ? 54 : 56) + 'px ' + MONO;
-    ctx.fillText(fmtLocal(now), cx, land ? 152 : 158);
+    if (narrow) {
+      ctx.fillStyle = T.ink; ctx.font = '600 82px ' + UI;
+      ctx.fillText('可信时间戳', cx, 112);
 
-    ctx.fillStyle = rgba(T.dim, 0.85); ctx.font = '15px ' + UI;
-    ctx.fillText(WEEK[now.getDay()] + '　UTC' + fmtISO(now).slice(19) +
-      '　unix ' + Math.floor(now.getTime() / 1000), cx, land ? 190 : 200);
+      ctx.fillStyle = T.ink; ctx.font = '600 104px ' + MONO;
+      ctx.fillText(dateStr, cx, 238);
+      ctx.fillText(timeStr, cx, 360);
 
-    ctx.fillStyle = rgba(T.line, 0.9);
-    ctx.fillRect(cx - 180, land ? 216 : 228, 360, 1);
+      ctx.fillStyle = rgba(T.dim, 0.85); ctx.font = '36px ' + UI;
+      ctx.fillText(WEEK[now.getDay()] + '　UTC' + fmtISO(now).slice(19), cx, 424);
+      ctx.fillText('unix ' + Math.floor(now.getTime() / 1000), cx, 472);
+
+      ctx.fillStyle = rgba(T.line, 0.9);
+      ctx.fillRect(cx - 200, 508, 400, 1);
+    } else {
+      ctx.fillStyle = T.ink; ctx.font = '600 ' + (land ? 22 : 24) + 'px ' + UI;
+      ctx.fillText('可信时间戳', cx, land ? 70 : 78);
+
+      ctx.fillStyle = T.ink; ctx.font = '600 ' + (land ? 54 : 56) + 'px ' + MONO;
+      ctx.fillText(fmtLocal(now), cx, land ? 152 : 158);
+
+      ctx.fillStyle = rgba(T.dim, 0.85); ctx.font = '15px ' + UI;
+      ctx.fillText(WEEK[now.getDay()] + '　UTC' + fmtISO(now).slice(19) +
+        '　unix ' + Math.floor(now.getTime() / 1000), cx, land ? 190 : 200);
+
+      ctx.fillStyle = rgba(T.line, 0.9);
+      ctx.fillRect(cx - 180, land ? 216 : 228, 360, 1);
+    }
 
     drawPattern(ctx, cx - patSize / 2, py, patSize, hash, T);
     var dd = state.drand;
 
     if (dd) {
-      ctx.fillStyle = T.ink; ctx.font = '600 ' + (state.minimal ? 40 : 34) + 'px ' + MONO;
-      ctx.fillText('#' + dd.round, cx, dy);
-      ctx.fillStyle = rgba(T.dim, 0.85); ctx.font = '14px ' + UI;
-      ctx.fillText('drand quicknet · 发布于 ' + fmtLocal(new Date(D.timeOf(dd.round))) + ' · 每 3 秒一轮',
-        cx, dy + 30);
-      ctx.fillStyle = rgba(T.dim, 0.55); ctx.font = '12px ' + MONO;
-      ctx.fillText(dd.randomness.slice(0, 32), cx, dy + 58);
-      ctx.fillText(dd.randomness.slice(32), cx, dy + 76);
+      var rnd = dd.randomness;
+      if (narrow) {
+        ctx.fillStyle = T.ink; ctx.font = '600 88px ' + MONO;
+        ctx.fillText('#' + dd.round, cx, dy);
+        ctx.fillStyle = rgba(T.dim, 0.85); ctx.font = '36px ' + UI;
+        ctx.fillText('drand quicknet · 每 3 秒一轮', cx, dy + 62);
+        ctx.fillText('发布于 ' + fmtLocal(new Date(D.timeOf(dd.round))), cx, dy + 114);
+        ctx.fillStyle = rgba(T.dim, 0.55); ctx.font = '30px ' + MONO;
+        ctx.fillText(rnd.slice(0, 16), cx, dy + 170);
+        ctx.fillText(rnd.slice(16, 32), cx, dy + 214);
+        ctx.fillText(rnd.slice(32, 48), cx, dy + 258);
+        ctx.fillText(rnd.slice(48), cx, dy + 302);
+      } else {
+        ctx.fillStyle = T.ink; ctx.font = '600 ' + (state.minimal ? 40 : 34) + 'px ' + MONO;
+        ctx.fillText('#' + dd.round, cx, dy);
+        ctx.fillStyle = rgba(T.dim, 0.85); ctx.font = '14px ' + UI;
+        ctx.fillText('drand quicknet · 发布于 ' + fmtLocal(new Date(D.timeOf(dd.round))) + ' · 每 3 秒一轮',
+          cx, dy + 30);
+        ctx.fillStyle = rgba(T.dim, 0.55); ctx.font = '12px ' + MONO;
+        ctx.fillText(rnd.slice(0, 32), cx, dy + 58);
+        ctx.fillText(rnd.slice(32), cx, dy + 76);
+      }
     } else {
       ctx.fillStyle = rgba(T.dim, 0.8); ctx.font = '16px ' + UI;
       ctx.fillText('未取得信标 · 此图不能作为时间证明', cx, dy);
@@ -387,7 +459,7 @@
       return { key: k, label: C.THEMES[k].name };
     }), state.theme, function (k) { state.theme = k; applyTheme(); repaint(); rerender(); });
 
-    chips($('grids'), [{ key: 5, label: '5×5' }, { key: 7, label: '7×7' }, { key: 'mosaic', label: '色块' }],
+    chips($('grids'), [{ key: 7, label: '7×7' }, { key: 9, label: '9×9' }, { key: 'mosaic', label: '色块' }],
       state.grid, function (k) {
         state.grid = (k === 'mosaic' ? 'mosaic' : Number(k)); repaint(); rerender();
       });
@@ -399,11 +471,17 @@
   }
 
   function pickKind() {
-    if (document.documentElement.classList.contains('full')) return 'landscape';
+    var full = document.documentElement.classList.contains('full');
     var stage = document.querySelector('.stage');
-    var w = (stage && stage.clientWidth) || (window.innerWidth - 420);
-    var h = window.innerHeight - 190;
-    return (w / h > 1.2) ? 'landscape' : 'portrait';
+    var w, h;
+    if (full) {
+      w = window.innerWidth; h = window.innerHeight;
+    } else {
+      w = (stage && stage.clientWidth) || (window.innerWidth - 420);
+      h = window.innerHeight - (window.innerWidth <= 760 ? 40 : 190);
+    }
+    // 只比长宽相对比例：宽 > 高就是横版
+    return (w / h > 1) ? 'landscape' : 'portrait';
   }
 
   var t = null;
@@ -464,6 +542,16 @@
       state.kind = pickKind();
       rerender();
     }
+  });
+
+  var cursorTimer = null;
+  document.addEventListener('mousemove', function () {
+    if (!document.documentElement.classList.contains('full')) return;
+    document.body.classList.add('cursor-on');
+    clearTimeout(cursorTimer);
+    cursorTimer = setTimeout(function () {
+      document.body.classList.remove('cursor-on');
+    }, 2000);
   });
 
   function exitFull() {
