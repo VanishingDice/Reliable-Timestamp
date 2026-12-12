@@ -99,6 +99,15 @@
   body.kind-portrait .app>div:nth-child(2){display:flex;flex-direction:column;gap:12px;margin-top:20px}
   body.kind-portrait .app>div:nth-child(2) .card{margin-bottom:0}
   body.kind-portrait #cardOps{order:-1}
+  /* ===== 手机版规范覆盖（iOS 44pt 触点 / Material 48dp；正文 17pt≈32 设计px） ===== */
+  body.kind-portrait .row{display:flex;flex-wrap:wrap;gap:10px}
+  body.kind-portrait .chip{flex:1 1 calc(33.333% - 10px);min-width:0;min-height:46px;
+        padding:10px 4px;font-size:15px;display:inline-flex;align-items:center;justify-content:center}
+  body.kind-portrait .card .row .act{flex:0 1 auto;width:auto;min-width:104px;min-height:48px;
+        padding:12px 18px;font-size:15px}
+  body.kind-portrait .card h2{font-size:13px;margin-bottom:10px}
+  body.kind-portrait .hint{font-size:13px;line-height:1.7}
+  body.kind-portrait .bottombar .tiny{font-size:11px}
 </style>
 </head>
 <body>
@@ -317,46 +326,46 @@
     var cx = W / 2, dd = state.drand;
     ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
 
-    // —— 头部 ——
-    ctx.fillStyle = T.ink; ctx.font = '400 46px ' + UI;
-    ctx.fillText('可信时间戳', cx, 86);
-    ctx.font = '600 72px ' + MONO;
-    ctx.fillText(fmtLocal(now).slice(0, 10), cx, 186);
-    ctx.fillText(fmtLocal(now).slice(11), cx, 278);
-    ctx.fillStyle = rgba(T.dim, 0.85); ctx.font = '27px ' + UI;
-    ctx.fillText(WEEK[now.getDay()] + '　UTC' + fmtISO(now).slice(19), cx, 334);
-    ctx.fillText('unix ' + Math.floor(now.getTime() / 1000), cx, 372);
+    // —— 头部（尺寸按 iOS HIG / Material 3 换算：设计稿 750 = 375pt 的 2×） ——
+    ctx.fillStyle = T.ink; ctx.font = '400 48px ' + UI;      // 24pt
+    ctx.fillText('可信时间戳', cx, 90);
+    ctx.font = '600 84px ' + MONO;                            // 42pt
+    ctx.fillText(fmtLocal(now).slice(0, 10), cx, 214);
+    ctx.fillText(fmtLocal(now).slice(11), cx, 328);
+    ctx.fillStyle = rgba(T.dim, 0.85); ctx.font = '32px ' + UI;  // 16pt
+    ctx.fillText(WEEK[now.getDay()] + '　UTC' + fmtISO(now).slice(19), cx, 392);
+    ctx.fillText('unix ' + Math.floor(now.getTime() / 1000), cx, 436);
     ctx.fillStyle = rgba(T.line, 0.9);
-    ctx.fillRect(96, 404, W - 192, 1);
+    ctx.fillRect(96, 476, W - 192, 1);
 
     // —— 图案 + 轮次块 ——
-    var headerBottom = 404;
-    var patSize = state.minimal ? 420 : 330;
-    var drandH = 210;
-    var btnH = state.minimal ? 190 : 0;
+    var headerBottom = 476;
+    var patSize = state.minimal ? 430 : 340;
+    var drandH = 230;
+    var btnH = state.minimal ? 200 : 0;
     var py, dy;
     if (state.minimal) {
       var gap = Math.max(20, Math.round((H - headerBottom - drandH - btnH - patSize) / 2));
       py = headerBottom + gap;
       dy = py + patSize + gap;
     } else {
-      py = headerBottom + 74;
-      dy = py + patSize + 86;
+      py = headerBottom + 66;
+      dy = py + patSize + 88;
     }
     drawPattern(ctx, cx - patSize / 2, py, patSize, hash, T);
 
     if (dd) {
-      ctx.fillStyle = T.ink; ctx.font = '600 62px ' + MONO;
+      ctx.fillStyle = T.ink; ctx.font = '600 76px ' + MONO;    // 38pt
       ctx.fillText(dd.randomness.slice(0, 8), cx, dy);
-      ctx.fillStyle = rgba(T.dim, 0.85); ctx.font = '27px ' + UI;
-      ctx.fillText('drand quicknet · 每 3 秒一轮', cx, dy + 46);
+      ctx.fillStyle = rgba(T.dim, 0.85); ctx.font = '32px ' + UI;  // 16pt
+      ctx.fillText('drand quicknet · 每 3 秒一轮', cx, dy + 52);
       ctx.fillText('第 ' + dd.round + ' 轮 · 发布于 ' + fmtLocal(new Date(D.timeOf(dd.round))),
-        cx, dy + 84);
-      ctx.fillStyle = rgba(T.dim, 0.55); ctx.font = '24px ' + MONO;
-      ctx.fillText(dd.randomness.slice(0, 32), cx, dy + 126);
-      ctx.fillText(dd.randomness.slice(32), cx, dy + 160);
+        cx, dy + 96);
+      ctx.fillStyle = rgba(T.dim, 0.6); ctx.font = '28px ' + MONO;  // 14pt
+      ctx.fillText(dd.randomness.slice(0, 32), cx, dy + 142);
+      ctx.fillText(dd.randomness.slice(32), cx, dy + 178);
     } else {
-      ctx.fillStyle = rgba(T.dim, 0.8); ctx.font = '26px ' + UI;
+      ctx.fillStyle = rgba(T.dim, 0.8); ctx.font = '32px ' + UI;
       ctx.fillText('未取得信标 · 此图不能作为时间证明', cx, dy);
     }
 
