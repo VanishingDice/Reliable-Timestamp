@@ -311,7 +311,9 @@
     var hy = state.minimal ? Math.round(H * 0.12) - 108 : 0;
     var py = state.minimal ? Math.round((H - patSize) / 2)
                            : (narrow ? headerBottom + 96 : (land ? 250 : 280));
-    var dy = state.minimal ? Math.round(H * 0.74) : py + patSize + 92;
+    var dy = state.minimal
+      ? (land ? py + patSize + 90 : Math.round(H * 0.74))
+      : py + patSize + 92;
 
     // 非全屏：整块内容垂直居中；竖屏再上移，给画框内的全屏按钮留位
     var extra = narrow ? 200 : 76;
