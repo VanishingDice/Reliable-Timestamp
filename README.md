@@ -244,3 +244,7 @@ node tools/shot.mjs "file:///<项目路径>/index.html?shot=1" demo/card.png 108
 - [ ] 接 RFC3161（`rfc3161.ai.moda` 实测可用）给「生成动作」本身出证
 - [ ] 闭市时段自动隐藏行情行，只留 A 级信标
 - [ ] 历史卡片归档与检索（按 ID 查）
+
+## License
+
+[MIT](LICENSE) © 2026 消失的骰子
