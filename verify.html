@@ -3,301 +3,279 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>指数锚 · 验证</title>
+<title>可信时间戳 · 验证</title>
 <style>
-  :root{--bg:#080a0f;--panel:#11151d;--line:#1e2532;--fg:#e8edf6;--dim:#8894a8;
-        --accent:#4da3ff;--ok:#38d39f;--bad:#ff5d5d;--warn:#ffb020}
+  :root{
+    --bg:#f5f2ec; --panel:#efeae1; --line:#e0d9cd; --ink:#3e3a34; --dim:#8b8378;
+    --accent:#8a7761; --soft:#e6e0d5; --ok:#4f7a63; --bad:#a4543f;
+  }
   *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--fg);
+  body{margin:0;background:var(--bg);color:var(--ink);
        font:14px/1.7 "Microsoft YaHei","Segoe UI",system-ui,sans-serif}
-  .wrap{max-width:920px;margin:0 auto;padding:30px 22px 70px}
-  h1{font-size:22px;margin:0 0 6px}
-  .lead{color:var(--dim);margin:0 0 22px;font-size:13px}
-  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:14px}
-  .drop{border:1.5px dashed #2f3a4d;border-radius:12px;padding:30px 16px;text-align:center;
-        color:var(--dim);cursor:pointer;transition:.15s}
-  .drop:hover,.drop.hot{border-color:var(--accent);color:var(--fg);background:#0f1520}
-  .drop strong{display:block;color:var(--fg);font-size:16px;margin-bottom:4px}
-  .verdict{font-size:17px;font-weight:700;padding:14px 16px;border-radius:10px;margin-bottom:14px}
-  .verdict.ok{background:#0e2b22;color:var(--ok);border:1px solid #1b4a3a}
-  .verdict.bad{background:#2b1414;color:var(--bad);border:1px solid #4a1b1b}
-  .verdict.warn{background:#2b230e;color:var(--warn);border:1px solid #4a3d1b}
-  ul.checks{list-style:none;padding:0;margin:0}
-  ul.checks li{display:flex;gap:10px;padding:7px 0;border-bottom:1px solid #171d28;font-size:13.5px}
-  ul.checks li:last-child{border:0}
-  .ico{width:16px;flex:0 0 16px;font-weight:700}
-  .ico.ok{color:var(--ok)} .ico.bad{color:var(--bad)} .ico.wait{color:var(--warn)} .ico.skip{color:var(--dim)}
-  .det{color:var(--dim);font-family:Consolas,monospace;font-size:11.5px;word-break:break-all}
-  table{width:100%;border-collapse:collapse;font-size:13px}
-  td{padding:6px 0;border-bottom:1px solid #171d28;vertical-align:top}
-  td:first-child{color:var(--dim);width:120px}
-  .mono{font-family:Consolas,monospace;font-size:12px;word-break:break-all}
-  .hint{color:var(--dim);font-size:12px;line-height:1.7}
-  canvas{width:100%;max-width:420px;border-radius:10px;border:1px solid var(--line);display:block;margin-top:12px}
+  .wrap{max-width:1020px;margin:0 auto;padding:30px 24px 70px}
+  header{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:10px}
+  h1{font-size:22px;margin:0;letter-spacing:.5px}
+  a{color:var(--accent);text-decoration:none}
+  a:hover{text-decoration:underline}
+  .lead{color:var(--dim);font-size:13px;margin:6px 0 22px;max-width:820px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px;margin-bottom:16px}
+  .card h2{font-size:12px;margin:0 0 12px;color:var(--dim);font-weight:600;letter-spacing:1.2px}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  input[type=datetime-local],input[type=text]{
+    background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:10px;
+    padding:10px 12px;font:15px Consolas,monospace;outline:none}
+  input[type=text]{width:100%;letter-spacing:.5px}
+  input:focus{border-color:var(--accent)}
+  button{background:var(--accent);border:0;color:#fff;border-radius:10px;padding:10px 18px;
+         font:inherit;font-weight:600;cursor:pointer}
+  button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  .chip{border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:999px;
+        padding:6px 13px;font:13px/1.4 "Microsoft YaHei",system-ui;cursor:pointer}
+  .chip.on{background:var(--accent);border-color:var(--accent);color:#fff}
+  .grid2{display:grid;grid-template-columns:380px 1fr;gap:22px;align-items:start}
+  @media (max-width:840px){.grid2{grid-template-columns:1fr}}
+  canvas{width:100%;height:auto;border-radius:16px;border:1px solid var(--line);display:block;background:var(--panel)}
+  .kv{font-family:Consolas,monospace;font-size:12.5px;word-break:break-all}
+  .kv div{padding:6px 0;border-bottom:1px solid var(--soft)}
+  .kv div:last-child{border:0}
+  .k{color:var(--dim);display:inline-block;min-width:96px}
+  .verdict{padding:13px 16px;border-radius:12px;font-weight:700;font-size:15px;margin-bottom:14px}
+  .verdict.ok{background:#e4ece6;color:var(--ok);border:1px solid #c8d8cd}
+  .verdict.bad{background:#f3e2dc;color:var(--bad);border:1px solid #e2c3b8}
+  .verdict.wait{background:#efe7d4;color:#8a6d2f;border:1px solid #e0d2b0}
+  .hint{color:var(--dim);font-size:12px;line-height:1.75}
+  .mono{font-family:Consolas,monospace}
 </style>
 </head>
 <body>
 <div class="wrap">
-  <h1>指数锚 · 验证</h1>
+  <header>
+    <h1>可信时间戳 · 验证</h1>
+    <a href="index.html" id="back">← 回主页</a>
+  </header>
   <p class="lead">
-    拖入卡片 PNG。验证页会：① 用卡片里记录的数据重算 ID 与图案；
-    ② 网络可用时，再去 drand / 比特币的<b>官方接口</b>取同一轮次重放比对——不依赖本站任何服务器。
+    输入卡片上那个时间（精确到秒），这里会用同一套规则重算出那一秒应有的图案与 ID。
+    因为 drand 每 3 秒出一轮、轮次能由时间直接算出，所以任何人、任何机器都会得到同一张图。
   </p>
 
   <div class="card">
-    <div class="drop" id="drop">
-      <strong>拖入带戳卡片 PNG</strong>
-      证明 JSON 也可以（同一份内容）
+    <h2>时间</h2>
+    <div class="row">
+      <input type="datetime-local" id="when" step="1">
+      <button id="go">生成对应图</button>
+      <button class="ghost" id="now">用当前时间</button>
     </div>
-    <input type="file" id="file" accept="image/png,application/json" hidden>
+    <div class="row" style="margin-top:12px">
+      <span class="hint" style="margin-right:6px">图案</span>
+      <button class="chip on" data-g="5">5×5</button>
+      <button class="chip" data-g="7">7×7</button>
+      <button class="chip" data-g="mosaic">色块</button>
+    </div>
   </div>
 
-  <div id="result"></div>
+  <div class="card" id="out" style="display:none">
+    <div class="verdict wait" id="verdict">正在重算…</div>
+    <div class="grid2">
+      <canvas id="cv" width="760" height="760"></canvas>
+      <div>
+        <div class="kv" id="info"></div>
+      </div>
+    </div>
+  </div>
 
-  <div class="card" id="previewCard" style="display:none">
-    <div class="hint">卡片原图</div>
-    <canvas id="cv"></canvas>
+  <div class="card">
+    <h2>和手头的卡片对一对（可选）</h2>
+    <input type="text" id="claim" placeholder="粘贴卡片上的 ID，或安全码，例如  WTA3V-KM0FE-46DGC-TMEN8-QHKPJ-3">
+    <p class="hint" style="margin:10px 0 0">
+      填了就和重算结果比对：一致说明这张卡确实属于它上面写的那一秒。
+    </p>
+  </div>
+
+  <div class="card">
+    <h2>为什么这样能验</h2>
+    <p class="hint" style="margin:0">
+      ID = SHA-256(「时间 + 该时刻的 drand 轮次」)，图案由 ID 派生。drand 第 r 轮在
+      `genesis + 3×(r−1)` 发布、永不改变，所以：<br>
+      ① 时间 → 轮次 → 值，是唯一且可重放的，任何人离线也能复算；<br>
+      ② 伪造一个"更早"的时间没有意义——那个轮次的随机值在那一刻还不存在。
+    </p>
   </div>
 </div>
 
 <script src="assets/cardcore.js"></script>
 <script>
 (function () {
-  var C = window.CardCore;
+  var C = window.CardCore, D = C.DRAND;
   var $ = function (id) { return document.getElementById(id); };
-  var CHAIN = '52db9ba70e0cc0f6eaf7803dd07447a1f5477735fd3f661792ba94600c84e971';
-  var GENESIS = 1692803367, PERIOD = 3;
 
-  function show(html) { $('result').innerHTML = html; }
+  var q = new URLSearchParams(location.search);
+  var THEME = (q.get('theme') && C.THEMES[q.get('theme')]) ? q.get('theme') : 'sand';
+  var GRID = q.get('grid') === '7' ? 7 : (q.get('grid') === 'mosaic' ? 'mosaic' : 5);
+  var T = C.THEMES[THEME];
 
-  function line(name, ok, detail, state) {
-    var cls = state || (ok ? 'ok' : 'bad');
-    var ico = cls === 'ok' ? '✓' : (cls === 'bad' ? '✗' : (cls === 'wait' ? '…' : '–'));
-    return '<li><span class="ico ' + cls + '">' + ico + '</span><span>' + name +
-      (detail ? ' <span class="det">' + detail + '</span>' : '') + '</span></li>';
+  (function applyTheme() {
+    var r = document.documentElement.style;
+    ['bg','panel','line','ink','dim','accent','soft'].forEach(function (k) { r.setProperty('--' + k, T[k]); });
+    $('back').href = 'index.html?theme=' + THEME;
+    document.body.style.color = T.ink;
+  })();
+
+  document.querySelectorAll('.chip').forEach(function (b) {
+    if (String(b.dataset.g) === String(GRID)) b.classList.add('on'); else b.classList.remove('on');
+    b.onclick = function () {
+      GRID = b.dataset.g === 'mosaic' ? 'mosaic' : Number(b.dataset.g);
+      document.querySelectorAll('.chip').forEach(function (x) { x.classList.remove('on'); });
+      b.classList.add('on');
+      if (last) render(last);
+    };
+  });
+
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function fmtISO(d) {
+    var off = -d.getTimezoneOffset(), sg = off >= 0 ? '+' : '-';
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) +
+      'T' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds()) +
+      sg + pad(Math.floor(Math.abs(off) / 60)) + ':' + pad(Math.abs(off) % 60);
+  }
+  function fmtLocal(ms) {
+    var d = new Date(ms);
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' +
+      pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+  }
+  function rgba(hex, a) {
+    return 'rgba(' + parseInt(hex.slice(1, 3), 16) + ',' + parseInt(hex.slice(3, 5), 16) +
+      ',' + parseInt(hex.slice(5, 7), 16) + ',' + a + ')';
   }
 
-  function hexRgb(h) {
-    return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
-  }
+  var last = null;
 
-  /* ---- 官方接口重放 ---- */
-  function recheck(proof) {
-    var jobs = [];
+  function drawPattern(idFull) {
+    var cv = $('cv'), N = 760;
+    cv.width = cv.height = N;
+    var ctx = cv.getContext('2d');
+    ctx.fillStyle = T.panel; ctx.fillRect(0, 0, N, N);
 
-    var drandItem = proof.items.filter(function (i) { return i.id === 'drand'; })[0];
-    if (drandItem) {
-      var round = (drandItem.value || '').replace('#', '');
-      jobs.push(
-        fetch('https://api.drand.sh/' + CHAIN + '/public/' + round, { cache: 'no-store' })
-          .then(function (r) { return r.json(); })
-          .then(function (b) {
-            var sig = (drandItem.raw.match(/signature=([0-9a-f]+)/) || [])[1];
-            var rnd = (drandItem.raw.match(/randomness=([0-9a-f]+)/) || [])[1];
-            var same = b.randomness === rnd && b.signature === sig && String(b.round) === String(round);
-            var t = GENESIS + PERIOD * (Number(round) - 1);
-            var cardT = Date.parse(proof.time);
-            var skew = (t * 1000 - cardT) / 1000;   // >0：信标时间比卡面晚 → 本机时钟可能被回拨
-            return {
-              key: 'drand', ok: same,
-              clockOk: !isFinite(skew) || skew <= 15,
-              skewDetail: isFinite(skew)
-                ? '信标 ' + new Date(t * 1000).toISOString().slice(0, 19).replace('T', ' ') +
-                  ' UTC ／ 卡面 ' + proof.time + '（差 ' + skew.toFixed(0) + ' 秒）'
-                : '无法比较',
-              detail: same
-                ? '第 ' + round + ' 轮与官方一致，发布于 ' +
-                  new Date(t * 1000).toISOString().replace('T', ' ').replace('.000Z', ' UTC')
-                : '与官方接口返回不一致（可能被改过）'
-            };
-          })
-          .catch(function (e) { return { key: 'drand', ok: false, skip: true, detail: '官方接口取不到：' + e.message }; })
-      );
-    }
+    var isMosaic = GRID === 'mosaic';
+    var ic = isMosaic ? null : C.identicon(idFull, GRID);
+    var n = isMosaic ? 8 : ic.N;
+    var inner = Math.round(N * 0.075), step = (N - inner * 2) / n;
 
-    var bcItem = proof.items.filter(function (i) { return i.id === 'btcblock'; })[0];
-    if (bcItem) {
-      var h = (bcItem.value || '').replace('#', '');
-      jobs.push(
-        fetch('https://blockstream.info/api/block-height/' + h, { cache: 'no-store' })
-          .then(function (r) { return r.text(); })
-          .then(function (hash) {
-            var want = (bcItem.raw.match(/hash=([0-9a-f]+)/) || [])[1];
-            var got = (hash || '').trim();
-            if (!/^[0-9a-f]{64}$/.test(got)) {
-              return { key: 'btcblock', ok: false, skip: true, detail: '接口返回异常：' + got.slice(0, 40) };
-            }
-            var same = got === want;
-            return { key: 'btcblock', ok: same, detail: same ? '高度 ' + h + ' 的区块哈希与官方一致' : '区块哈希对不上' };
-          })
-          .catch(function (e) { return { key: 'btcblock', ok: false, skip: true, detail: '官方接口取不到：' + e.message }; })
-      );
-    }
-    return Promise.all(jobs);
-  }
-
-  /* ---- 图案像素比对 ---- */
-  function checkPixels(proof, bytes) {
-    return new Promise(function (resolve) {
-      var size = C.pngSize(bytes);
-      if (size.width !== 1080 || size.height !== 1560) return resolve({ skip: true });
-      var url = URL.createObjectURL(new Blob([bytes], { type: 'image/png' }));
-      var img = new Image();
-      img.onload = function () {
-        var cv = document.createElement('canvas');
-        cv.width = 1080; cv.height = 1560;
-        var ctx = cv.getContext('2d');
-        ctx.drawImage(img, 0, 0);
-        URL.revokeObjectURL(url);
-        var data;
-        try { data = ctx.getImageData(0, 0, 1080, 1560).data; } catch (e) { return resolve({ skip: true }); }
-
-        var ic = C.identicon(proof.id.replace(/-/g, ''));
-        var px = 315, py = 264, inner = 34, cell = (450 - inner * 2) / 5;
-        var bad = 0;
-        for (var r = 0; r < 5; r++) {
-          for (var c = 0; c < 5; c++) {
-            var x = Math.round(px + inner + c * cell + cell / 2);
-            var y = Math.round(py + inner + r * cell + cell / 2);
-            var o = (y * 1080 + x) * 4;
-            var want = ic.cell[r][c] ? ic.fg : hexRgb(ic.bg);
-            if (Math.abs(data[o] - want[0]) + Math.abs(data[o + 1] - want[1]) + Math.abs(data[o + 2] - want[2]) > 24) bad++;
-          }
+    if (isMosaic) {
+      var mos = C.mosaic(idFull);
+      for (var mi = 0; mi < 16; mi++) {
+        var mr = Math.floor(mi / 4), mc = mi % 4, q4 = mos.cells[mi];
+        for (var qi = 0; qi < 4; qi++) {
+          ctx.fillStyle = mos.palette[q4[qi]];
+          ctx.fillRect(inner + (mc * 2 + (qi & 1)) * step, inner + (mr * 2 + (qi >> 1)) * step,
+                       Math.ceil(step), Math.ceil(step));
         }
-        resolve({ skip: false, bad: bad });
-      };
-      img.onerror = function () { URL.revokeObjectURL(url); resolve({ skip: true }); };
-      img.src = url;
-    });
-  }
-
-  function render(proof, bytes) {
-    var canon = C.canonical({ iso: proof.time }, proof.items);
-    var id = C.makeId(canon);
-    var idOk = id.grouped === proof.id;
-    var canonOk = !proof.canonical || proof.canonical === canon;
-
-    var head = [
-      line('证明可解析', true, 'card/v2 · ' + proof.items.length + ' 项数据'),
-      line('ID 可由数据串重算', idOk, idOk ? id.grouped : '重算得到 ' + id.grouped),
-      line('规范化字节串一致', canonOk, canonOk ? '' : '与记录的 canonical 不符')
-    ];
-
-    var details =
-      '<div class="card"><div class="hint" style="margin-bottom:8px">卡片内容</div><table>' +
-      '<tr><td>时间</td><td class="mono">' + proof.time + '</td></tr>' +
-      '<tr><td>ID</td><td class="mono" style="color:var(--accent)">' + proof.id + '</td></tr>' +
-      proof.items.map(function (i) {
-        return '<tr><td>' + i.name + '</td><td class="mono">' + i.value +
-          '<br><span class="det">' + i.at + '</span></td></tr>';
-      }).join('') + '</table></div>';
-
-    show('<div class="card"><div class="verdict wait" id="verdict">正在校验…</div>' +
-      '<ul class="checks" id="checks">' + head.join('') + '</ul></div>' + details);
-
-    var tasks = [];
-    if (bytes) {
-      tasks.push(checkPixels(proof, bytes).then(function (r) {
-        return { key: 'pixels', ok: !r.skip && r.bad === 0, skip: r.skip,
-          detail: r.skip ? '尺寸不是 1080×1560，跳过像素比对' : ('25 格中异常 ' + r.bad + ' 格') };
-      }));
-    }
-
-    recheck(proof).then(function (net) {
-      return Promise.all(tasks.concat(net));
-    }).then(function (res) {
-      var extra = res.map(function (r) {
-        if (r.key === 'pixels') {
-          return line('图案与 ID 一致（像素级）', r.ok, r.detail, r.skip ? 'skip' : (r.ok ? 'ok' : 'bad'));
-        }
-        if (r.key === 'drand') {
-          var s = line('drand 官方重放', r.ok, r.detail, r.skip ? 'skip' : (r.ok ? 'ok' : 'bad'));
-          if (!r.skip) s += line('卡面时间没有超前于信标（防回拨本机时钟）',
-            r.clockOk, r.skewDetail, r.clockOk ? 'ok' : 'bad');
-          return s;
-        }
-        var nm = '比特币区块官方重放';
-        return line(nm, r.ok, r.detail, r.skip ? 'skip' : (r.ok ? 'ok' : 'bad'));
-      });
-      document.getElementById('checks').insertAdjacentHTML('beforeend', extra.join(''));
-
-      var hardFail = !idOk || !canonOk ||
-        res.some(function (r) { return !r.ok && !r.skip; }) ||
-        res.some(function (r) { return r.key === 'drand' && !r.skip && r.clockOk === false; });
-      var incomplete = res.some(function (r) { return r.skip; });
-      var v = document.getElementById('verdict');
-      if (hardFail) {
-        v.className = 'verdict bad';
-        v.textContent = '✗ 验证失败：数据被改过，或与官方接口对不上';
-      } else if (incomplete) {
-        v.className = 'verdict warn';
-        v.textContent = '⚠ 本地自洽，但部分官方接口取不到，外部复核未完成';
-      } else {
-        v.className = 'verdict ok';
-        v.innerHTML = '✓ 验证通过 —— 数据自洽，drand 与比特币均已由官方接口复核<br>' +
-          '<span style="font-size:13px;font-weight:400;opacity:.85">没有任何证据表明这张卡早于 ' +
-          proof.time + ' 就已经存在</span>';
       }
-      window.__ready = true;
-    });
-  }
-
-  function handleBytes(bytes, isJson) {
-    var proof = null;
-    if (isJson) {
-      try { proof = JSON.parse(new TextDecoder().decode(bytes)); } catch (e) {}
     } else {
-      var raw = C.readPngTextChunk(bytes, 'PhotoAnchorCard');
-      if (raw) { try { proof = JSON.parse(raw); } catch (e) {} }
-    }
-    if (!proof || !proof.items) {
-      show('<div class="card"><div class="verdict bad">读不出证明</div>' +
-        '<p class="hint">这张图不是本工具生成的，或被重新压缩/截图过（PNG 的 tEXt 元数据丢了）。' +
-        '请用原始保存的 PNG，或改用「证明 JSON」。</p></div>');
-      return;
-    }
-    $('previewCard').style.display = 'block';
-    render(proof, isJson ? null : bytes);
-    if (!isJson) {
-      var img = new Image();
-      var url = URL.createObjectURL(new Blob([bytes], { type: 'image/png' }));
-      img.onload = function () {
-        var cv = $('cv');
-        cv.width = img.naturalWidth; cv.height = img.naturalHeight;
-        cv.getContext('2d').drawImage(img, 0, 0);
-        URL.revokeObjectURL(url);
-      };
-      img.src = url;
+      ctx.strokeStyle = rgba(T.ink, 0.07);
+      for (var k = 0; k <= n; k++) {
+        ctx.beginPath(); ctx.moveTo(inner + k * step, inner); ctx.lineTo(inner + k * step, N - inner); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(inner, inner + k * step); ctx.lineTo(N - inner, inner + k * step); ctx.stroke();
+      }
+      var gap = n >= 7 ? 2 : 0;
+      ctx.fillStyle = 'rgb(' + ic.fg.join(',') + ')';
+      for (var r = 0; r < n; r++) {
+        for (var c = 0; c < n; c++) {
+          if (!ic.cell[r][c]) continue;
+          ctx.fillRect(inner + c * step + gap, inner + r * step + gap,
+                       Math.ceil(step) - gap * 2, Math.ceil(step) - gap * 2);
+        }
+      }
     }
   }
 
-  function handle(file) {
-    if (!file) return;
-    var isJson = /json$/i.test(file.name);
-    file.arrayBuffer().then(function (buf) {
-      handleBytes(new Uint8Array(buf), isJson);
-    });
+  function render(res) {
+    last = res;
+    drawPattern(res.id.full);
+
+    $('out').style.display = 'block';
+    var claim = ($('claim').value || '').replace(/\s/g, '').toUpperCase();
+
+    var v = $('verdict');
+    if (claim) {
+      var norm = claim.replace(/-/g, '');
+      var same = norm === res.id.grouped.replace(/-/g, '')
+        || norm === res.id.id
+        || (norm.length >= 10 && res.id.id.indexOf(norm) >= 0);
+      v.className = 'verdict ' + (same ? 'ok' : 'bad');
+      v.textContent = same ? '✓ 一致 —— 这张卡属于它写的那一秒'
+                           : '✗ 不一致 —— 卡片时间和这行 ID 对不上';
+    } else {
+      v.className = 'verdict ok';
+      v.textContent = '✓ 已重算：这一秒的图案与 ID 如下';
+    }
+
+    $('info').innerHTML =
+      '<div><span class="k">时间</span><span class="mono">' + res.iso + '</span></div>' +
+      '<div><span class="k">drand 轮次</span><span class="mono">#' + res.round +
+        '（发布于 ' + fmtLocal(D.timeOf(res.round)) + '）</span></div>' +
+      '<div><span class="k">randomness</span><span class="mono">' + res.randomness + '</span></div>' +
+      '<div><span class="k">图像 ID</span><span class="mono" style="color:var(--accent);font-size:14px">' +
+        res.id.grouped + '</span></div>' +
+      '<div><span class="k">安全码</span><span class="mono">' + res.safety.slice(0, 6).join(' ') +
+        ' ' + res.safety.slice(6).join(' ') + '</span></div>' +
+      '<div><span class="k">复算用串</span><span class="mono" style="font-size:11px">' +
+        res.canon.replace(/\n/g, '<br>') + '</span></div>';
+    window.__ready = true;
   }
 
-  // 演示：?demo=1 时自动读取同目录的 demo/card.png
-  if (location.search.indexOf('demo') >= 0) {
-    fetch('demo/card.png')
-      .then(function (r) { return r.arrayBuffer(); })
-      .then(function (buf) { handleBytes(new Uint8Array(buf), false); })
-      .catch(function () {});
+  function go() {
+    var val = $('when').value;
+    if (!val) return;
+    var d = new Date(val);
+    if (isNaN(d.getTime())) return;
+    var ms = d.getTime();
+    var round = D.roundFor(ms);
+    var iso = fmtISO(d);
+
+    $('out').style.display = 'block';
+    $('verdict').className = 'verdict wait';
+    $('verdict').textContent = '正在取 drand 第 ' + round + ' 轮…';
+
+    fetch(D.url(round), { cache: 'no-store' })
+      .then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      })
+      .then(function (b) {
+        var canon = C.timeCanonical(iso, { round: b.round, randomness: b.randomness });
+        var id = C.makeId(canon);
+        render({
+          iso: iso, round: b.round, randomness: b.randomness,
+          canon: canon, id: id, safety: C.safetyNumber(id.full)
+        });
+      })
+      .catch(function (e) {
+        $('verdict').className = 'verdict bad';
+        $('verdict').textContent = '取不到第 ' + round + ' 轮（' + e.message + '）。' +
+          '多半是这个时间还没到，或者网络不通。';
+        window.__ready = true;
+      });
   }
 
-  $('drop').addEventListener('click', function () { $('file').click(); });
-  $('file').addEventListener('change', function (e) { handle(e.target.files[0]); });
-  ['dragenter', 'dragover'].forEach(function (t) {
-    $('drop').addEventListener(t, function (e) { e.preventDefault(); $('drop').classList.add('hot'); });
-  });
-  ['dragleave', 'drop'].forEach(function (t) {
-    $('drop').addEventListener(t, function (e) { e.preventDefault(); $('drop').classList.remove('hot'); });
-  });
-  $('drop').addEventListener('drop', function (e) {
-    if (e.dataTransfer.files && e.dataTransfer.files[0]) handle(e.dataTransfer.files[0]);
-  });
+  function fillNow() {
+    var d = new Date();
+    $('when').value = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) +
+      'T' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+  }
+
+  $('go').addEventListener('click', go);
+  $('now').addEventListener('click', function () { fillNow(); go(); });
+  $('claim').addEventListener('input', function () { if (last) render(last); });
+
+  // 支持 ?t=2026-12-13T01:26:34 直接带入时间
+  if (q.get('t')) {
+    $('when').value = q.get('t');
+  } else {
+    fillNow();
+  }
+  if (q.get('id')) $('claim').value = q.get('id');
+  setTimeout(go, 60);
 })();
 </script>
 </body>

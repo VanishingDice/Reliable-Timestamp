@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>图案方案对比</title>
+<style>
+  body{margin:0;background:#f5f2ec;color:#3e3a34;
+       font:13px/1.6 "Microsoft YaHei","Segoe UI",system-ui,sans-serif}
+  .wrap{padding:26px 24px}
+  h1{font-size:18px;margin:0 0 4px}
+  p.sub{color:#8b8378;font-size:11.5px;margin:0 0 18px}
+  table{border-collapse:collapse}
+  th,td{padding:8px 14px;border-bottom:1px solid #e6e0d5;text-align:left;vertical-align:middle}
+  th{font-size:11.5px;color:#8b8378;font-weight:600;border-bottom:1px solid #ded8ce}
+  td.name{font-weight:600;white-space:nowrap}
+  td.name small{display:block;font-weight:400;color:#a99f92;font-size:10.5px}
+  .tile{width:104px;height:104px;border-radius:12px;overflow:hidden;background:#fff;
+        border:1px solid #e0d9cd;display:flex;align-items:center;justify-content:center}
+  .tile img,.tile canvas{width:104px;height:104px;display:block}
+  .num{font-family:Consolas,monospace;font-size:12px;white-space:nowrap}
+  .bits{font-family:Consolas,monospace;font-size:11px;color:#8b8378}
+  .mor img{filter:saturate(.42) sepia(.12) contrast(.96)}
+  .mor canvas{} 
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>图案方案对比：原始配色 vs 莫兰迪配色</h1>
+  <p class="sub">同一个种子串；右两列分别是原库默认配色与调成莫兰迪后的样子。撞脸概率按图案本身的比特数估算（生日碰撞 50% 所需张数）。</p>
+  <table id="t"></table>
+</div>
+
+<script src="../assets/cardcore.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jdenticon@3.2.0/dist/jdenticon.min.js"></script>
+<script>
+(function () {
+  var SEED = 'PhotoAnchor-demo-seed-0001';
+  var C = window.CardCore;
+  var tbl = document.getElementById('t');
+
+  function head() {
+    tbl.innerHTML = '<tr><th>方案</th><th>原始配色</th><th>莫兰迪配色</th>' +
+      '<th>图案熵</th><th>50% 撞脸</th></tr>';
+  }
+  head();
+
+  function row(name, sub, mk, bits, n50) {
+    var tr = document.createElement('tr');
+    tr.innerHTML = '<td class="name">' + name + '<small>' + sub + '</small></td>' +
+      '<td><div class="tile" data-slot="a"></div></td>' +
+      '<td><div class="tile mor" data-slot="b"></div></td>' +
+      '<td class="bits">' + bits + '</td>' +
+      '<td class="num">' + n50 + '</td>';
+    tbl.appendChild(tr);
+    mk(tr.querySelector('[data-slot=a]'), false);
+    mk(tr.querySelector('[data-slot=b]'), true);
+  }
+
+  function canvasIn(box, size) {
+    var cv = document.createElement('canvas');
+    cv.width = cv.height = size || 104;
+    box.appendChild(cv);
+    return cv;
+  }
+
+  /* ---- 本项目 identicon ---- */
+  function mkIdenticon(gridN) {
+    return function (box, morandi) {
+      var cv = canvasIn(box), n = cv.width, ctx = cv.getContext('2d');
+      var ic = C.identicon(SEED, gridN);
+      ctx.fillStyle = morandi ? '#efeae1' : '#f0f0f0';
+      ctx.fillRect(0, 0, n, n);
+      var fg = morandi ? C.hslToRgb(ic.hue, 0.34, 0.56) : C.hslToRgb(ic.hue, 0.68, 0.52);
+      ctx.fillStyle = 'rgb(' + fg.join(',') + ')';
+      var inner = 9, step = (n - inner * 2) / ic.N, gap = ic.N >= 7 ? 1 : 0;
+      for (var r = 0; r < ic.N; r++) {
+        for (var c = 0; c < ic.N; c++) {
+          if (!ic.cell[r][c]) continue;
+          ctx.fillRect(inner + c * step + gap, inner + r * step + gap,
+                       Math.ceil(step) - gap * 2, Math.ceil(step) - gap * 2);
+        }
+      }
+    };
+  }
+
+  /* ---- 本项目 色块 ---- */
+  function mkMosaic() {
+    return function (box, morandi) {
+      var cv = canvasIn(box), n = cv.width, ctx = cv.getContext('2d');
+      var mos = C.mosaic(SEED);
+      ctx.fillStyle = morandi ? '#efeae1' : '#ffffff';
+      ctx.fillRect(0, 0, n, n);
+      var inner = 6, step = (n - inner * 2) / 8;
+      for (var mi = 0; mi < 16; mi++) {
+        var mr = Math.floor(mi / 4), mc = mi % 4, q = mos.cells[mi];
+        for (var qi = 0; qi < 4; qi++) {
+          var idx = q[qi];
+          ctx.fillStyle = morandi ? mos.palette[idx]
+            : 'hsl(' + (idx * 60) + ',78%,52%)';
+          ctx.fillRect(inner + (mc * 2 + (qi & 1)) * step,
+                       inner + (mr * 2 + (qi >> 1)) * step, Math.ceil(step), Math.ceil(step));
+        }
+      }
+    };
+  }
+
+  /* ---- jdenticon ---- */
+  function mkJdenticon() {
+    return function (box) {
+      var cv = canvasIn(box);
+      try { if (typeof jdenticon !== 'undefined') box.innerHTML = jdenticon.toSvg(SEED, 104); }
+      catch (e) { box.textContent = '—'; }
+    };
+  }
+
+  /* ---- DiceBear ---- */
+  function mkDice(style) {
+    return function (box) {
+      var img = document.createElement('img');
+      img.onerror = function () { box.textContent = '—'; };
+      img.src = 'https://api.dicebear.com/9.x/' + style + '/svg?seed=' +
+        encodeURIComponent(SEED) + '&size=208';
+      box.appendChild(img);
+    };
+  }
+
+  row('本项目 identicon 5×5', 'cardcore.js · 15 位镜像', mkIdenticon(5), '12.6 bit', '≈ 94 张');
+  row('本项目 identicon 7×7', 'cardcore.js · 28 位镜像', mkIdenticon(7), '25.2 bit', '≈ 7,200 张');
+  row('本项目 色块验证图', 'cardcore.js · 8×8 六色', mkMosaic(), '165 bit（名义）', '天文数字');
+  row('jdenticon', 'dmester/jdenticon', mkJdenticon(), '15 bit + 色相', '≈ 213 张');
+  row('DiceBear identicon', 'dicebear/dicebear', mkDice('identicon'), '15 bit', '≈ 213 张');
+  row('DiceBear pixel-art', 'dicebear/dicebear', mkDice('pixel-art'), '15 bit', '≈ 213 张');
+  row('DiceBear shapes', 'dicebear/dicebear', mkDice('shapes'), '连续图形', '≈ 2^32 以上');
+  row('DiceBear thumbs', 'dicebear/dicebear', mkDice('thumbs'), '连续图形', '≈ 2^32 以上');
+
+  var t0 = Date.now();
+  var timer = setInterval(function () {
+    var imgs = Array.prototype.slice.call(document.images);
+    if (imgs.every(function (i) { return i.complete; }) || Date.now() - t0 > 8000) {
+      clearInterval(timer);
+      window.__ready = true;
+    }
+  }, 200);
+})();
+</script>
+</body>
+</html>

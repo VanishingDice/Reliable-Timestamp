@@ -14,7 +14,24 @@
   'use strict';
 
   var SCHEME = 'PhotoAnchor/card/v2';
+  var SCHEME_V3 = 'PhotoAnchor/card/v3';
   var CROCK = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';   // Crockford Base32：无 I L O U
+
+  /* drand quicknet —— 时间 ↔ 轮次的唯一换算，两个页面必须用同一份 */
+  var DRAND = {
+    chain: '52db9ba70e0cc0f6eaf7803dd07447a1f5477735fd3f661792ba94600c84e971',
+    genesis: 1692803367,
+    period: 3,
+    roundFor: function (ms) {
+      return Math.floor((ms / 1000 - DRAND.genesis) / DRAND.period) + 1;
+    },
+    timeOf: function (round) {
+      return (DRAND.genesis + DRAND.period * (round - 1)) * 1000;
+    },
+    url: function (round) {
+      return 'https://api.drand.sh/' + DRAND.chain + '/public/' + round;
+    }
+  };
 
   /* ============================ SHA-256 ============================ */
 
@@ -140,32 +157,17 @@
   /* ====================== identicon（GitHub 风格） ====================== */
 
   /**
-   * 5×5 网格，左右镜像，只用左边 3 列 = 15 个决定位。
-   * 颜色、亮度、底色再从哈希里继续取，把图案的视觉熵抬到 ~28 bit。
+   * identicon：N×N 网格、左右镜像，只用左半边（N=5 → 15 位，N=7 → 28 位）。
+   * 位置按哈希字节打分，点亮分数最高的一批，密度固定 ⇒ 视觉稳定且 100% 可复算。
+   * 颜色（色相）也来自同一份哈希。
    */
-  function patternBits(idFull) {
-    var h = sha256Bytes(utf8('pattern|' + idFull));
-    // 15 个位置各拿一个哈希字节打分，取分数最高的 7 个点亮：
-    // 密度固定 → 图案不会有时糊成一片、有时空得发慌，且完全可复算。
-    var score = [];
-    for (var i = 0; i < 15; i++) score.push({ i: i, v: h[4 + i] });
-    score.sort(function (a, b) { return b.v - a.v || (a.i - b.i); });
-    var bits = [];
-    for (var k = 0; k < 15; k++) bits.push(0);
-    for (var m = 0; m < 7; m++) bits[score[m].i] = 1;
-
-    var hue = h[2];                                // 8 bit
-    var light = 0.40 + ((h[3] >> 5) & 7) * 0.035;  // 3 bit → 0.40~0.645
-    var bgIdx = (h[3] >> 2) & 3;                   // 2 bit
-    return { bits: bits, hue: Math.round(hue * 360 / 256), light: light, bgIdx: bgIdx };
-  }
-
   function hslToRgb(h, s, l) {
     h = ((h % 360) + 360) % 360 / 360;
     var q = l < 0.5 ? l * (1 + s) : l + s - l * s;
     var p = 2 * l - q;
     function hue2rgb(t) {
-      if (t < 0) t += 1; if (t > 1) t -= 1;
+      if (t < 0) t += 1;
+      if (t > 1) t -= 1;
       if (t < 1 / 6) return p + (q - p) * 6 * t;
       if (t < 1 / 2) return q;
       if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
@@ -178,33 +180,49 @@
     ];
   }
 
-  var BG = [
-    { bg: '#0e1117', fgInvert: false },
-    { bg: '#f5f6f8', fgInvert: false },
-    { bg: '#12161f', fgInvert: false },
-    { bg: '#eef0f4', fgInvert: false }
-  ];
+  function identicon(idFull, grid) {
+    var N = grid === 7 ? 7 : 5;
+    var indep = Math.ceil(N / 2);
+    var slots = N * indep;
+    var h = sha256Bytes(utf8('pattern|' + idFull + '|' + N));
 
-  function identicon(idFull) {
-    var p = patternBits(idFull);
-    var cell = [];   // cell[row][col] 0/1
-    for (var r = 0; r < 5; r++) {
-      cell.push([0, 0, 0, 0, 0]);
-      for (var c = 0; c < 3; c++) {
-        var v = p.bits[r * 3 + c];
-        cell[r][c] = v;
-        cell[r][4 - c] = v;
-      }
+    var score = [];
+    for (var i = 0; i < slots; i++) score.push({ i: i, v: h[4 + i] });
+    score.sort(function (a, b) { return b.v - a.v || (a.i - b.i); });
+
+    var cell = [];
+    for (var r = 0; r < N; r++) {
+      cell.push([]);
+      for (var c = 0; c < N; c++) cell[r].push(0);
     }
-    return {
-      cell: cell,
-      fg: hslToRgb(p.hue, 0.62, p.light),
-      bg: BG[p.bgIdx].bg,
-      hue: p.hue
-    };
+    var fill = Math.max(3, Math.round(slots * 0.46));
+    for (var k = 0; k < fill; k++) {
+      var idx = score[k].i;
+      var rr = Math.floor(idx / indep), cc = idx % indep;
+      cell[rr][cc] = 1;
+      cell[rr][N - 1 - cc] = 1;
+    }
+
+    var hue = h[2] * 360 / 256;
+    return { cell: cell, N: N, fg: hslToRgb(hue, 0.34, 0.56), hue: Math.round(hue) };
   }
 
-  /* ====================== PNG 文本块（把证明塞进图里） ====================== */
+  /* ====================== 主题（莫兰迪亮色系） ====================== */
+
+  var THEMES = {
+    sand:  { name: '莫兰迪·米', bg: '#f5f2ec', ink: '#3e3a34', dim: '#8b8378', line: '#e0d9cd',
+             accent: '#8a7761', panel: '#efeae1', soft: '#e6e0d5' },
+    mist:  { name: '莫兰迪·青', bg: '#eef2f0', ink: '#31403b', dim: '#7d8b86', line: '#d4ddd9',
+             accent: '#6d8a7f', panel: '#e6ece9', soft: '#dde5e1' },
+    rose:  { name: '莫兰迪·粉', bg: '#f7f0ee', ink: '#403633', dim: '#8f807b', line: '#e6d9d5',
+             accent: '#a37e77', panel: '#f1e7e4', soft: '#eadedb' },
+    blue:  { name: '莫兰迪·蓝', bg: '#eff2f6', ink: '#333a45', dim: '#7e8796', line: '#d6dce4',
+             accent: '#6f8099', panel: '#e8ecf2', soft: '#dfe5ee' },
+    slate: { name: '墨夜',       bg: '#0b0e14', ink: '#e8edf6', dim: '#8b97ad', line: '#1e2532',
+             accent: '#7fa8d9', panel: '#121722', soft: '#1a2130' }
+  };
+
+  /* ======================== 版式常量（JS/Python 共用） ======================== */
 
   var CRC_T = (function () {
     var t = new Uint32Array(256);
@@ -288,6 +306,46 @@
 
   /* ======================== 版式常量（JS/Python 共用） ======================== */
 
+  /* ============ 安全码（Signal/WhatsApp 那种 60 位数字）与色块验证图 ============ */
+
+  /** 12 组 × 5 位 = 60 位十进制，人可以逐段念出来比对 */
+  function safetyNumber(idFull) {
+    var h = sha256Bytes(utf8('safety|' + idFull));
+    var g = [];
+    for (var i = 0; i < 12; i++) {
+      var v = ((h[i * 2] << 8) | h[i * 2 + 1]) % 100000;
+      g.push(('00000' + v).slice(-5));
+    }
+    return g;
+  }
+
+  // 莫兰迪六色，专门给色块验证图用（不跟主题走，保证跨风格可复算）
+  var MOSAIC_PALETTE = ['#8a7761', '#6d8a7f', '#a37e77', '#6f8099', '#b9a48a', '#7d8b86'];
+
+  /** 4×4 个格子、每格再分 2×2 色块 = 8×8 = 64 个色块，信息量远高于 identicon */
+  function mosaic(idFull) {
+    var a = sha256Bytes(utf8('mosaic|' + idFull));
+    var b = sha256Bytes(utf8('mosaic2|' + idFull));
+    var bytes = new Uint8Array(64);
+    bytes.set(a, 0); bytes.set(b, 32);
+    var cells = [];
+    for (var i = 0; i < 16; i++) {
+      cells.push([bytes[i * 4] % 6, bytes[i * 4 + 1] % 6,
+                  bytes[i * 4 + 2] % 6, bytes[i * 4 + 3] % 6]);
+    }
+    return { cells: cells, palette: MOSAIC_PALETTE };
+  }
+
+  /**
+   * v3 的 ID 只由「时间 + 该时刻的 drand 轮次」决定，
+   * 所以任何人只要知道时间，就能重算出同一张图 —— 这是验证页"输入时间出图"的前提。
+   * 行情等其它数据不参与 ID，另存为 evidenceHash（证明"我当时看到的就是这些字"）。
+   */
+  function timeCanonical(iso, drand) {
+    return SCHEME_V3 + '\ntime=' + iso +
+      '\ndrand=' + (drand && drand.round ? (drand.round + ':' + drand.randomness) : 'none');
+  }
+
   var LAYOUT = {
     W: 1080, H: 1620, PAD: 64,
     IDENT_SIZE: 470,        // identicon 正方形边长
@@ -298,6 +356,9 @@
 
   return {
     SCHEME: SCHEME,
+    SCHEME_V3: SCHEME_V3,
+    DRAND: DRAND,
+    timeCanonical: timeCanonical,
     LAYOUT: LAYOUT,
     sha256Bytes: sha256Bytes,
     sha256Hex: sha256Hex,
@@ -306,9 +367,12 @@
     canonical: canonical,
     crockford: crockford,
     makeId: makeId,
-    patternBits: patternBits,
     hslToRgb: hslToRgb,
     identicon: identicon,
+    safetyNumber: safetyNumber,
+    mosaic: mosaic,
+    MOSAIC_PALETTE: MOSAIC_PALETTE,
+    THEMES: THEMES,
     crc32: crc32,
     isPng: isPng,
     pngSize: pngSize,
