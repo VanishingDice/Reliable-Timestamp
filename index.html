@@ -290,7 +290,86 @@
     }
   }
 
+  /* ============================================================
+     竖屏版式：独立尺寸体系（设计稿 750×1334，按 2x 标注），
+     不复用横屏任何字号/坐标，横屏代码完全不受影响。
+     ============================================================ */
+  function drawPortrait(now, hash) {
+    var T = C.THEMES[state.theme];
+    var UI = '"Microsoft YaHei","Segoe UI",system-ui,sans-serif';
+    var MONO = 'Consolas,"SF Mono","Courier New",monospace';
+    var vw = window.innerWidth, vh = window.innerHeight;
+    var stage = document.querySelector('.stage');
+    var W = 750;
+    var H = state.minimal ? Math.round(W * vh / vw) : 1334;
+    var availW = state.minimal ? vw : ((stage && stage.clientWidth) || (vw - 24));
+    var availH = state.minimal ? vh : Math.max(320, vh - 44);
+    var cssW = Math.min(availW, availH * W / H);
+    var dpr = window.devicePixelRatio || 1;
+    cv.width = Math.max(1, Math.round(cssW * dpr));
+    cv.height = Math.max(1, Math.round(cssW * H / W * dpr));
+    cv.style.width = Math.round(cssW) + 'px';
+    cv.style.height = Math.round(cssW * H / W) + 'px';
+    var ctx = cv.getContext('2d');
+    ctx.setTransform(cv.width / W, 0, 0, cv.width / W, 0, 0);
+
+    ctx.fillStyle = T.bg; ctx.fillRect(0, 0, W, H);
+    var cx = W / 2, dd = state.drand;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+
+    // —— 头部 ——
+    ctx.fillStyle = T.ink; ctx.font = '400 46px ' + UI;
+    ctx.fillText('可信时间戳', cx, 86);
+    ctx.font = '600 72px ' + MONO;
+    ctx.fillText(fmtLocal(now).slice(0, 10), cx, 186);
+    ctx.fillText(fmtLocal(now).slice(11), cx, 278);
+    ctx.fillStyle = rgba(T.dim, 0.85); ctx.font = '27px ' + UI;
+    ctx.fillText(WEEK[now.getDay()] + '　UTC' + fmtISO(now).slice(19), cx, 334);
+    ctx.fillText('unix ' + Math.floor(now.getTime() / 1000), cx, 372);
+    ctx.fillStyle = rgba(T.line, 0.9);
+    ctx.fillRect(96, 404, W - 192, 1);
+
+    // —— 图案 + 轮次块 ——
+    var headerBottom = 404;
+    var patSize = state.minimal ? 420 : 330;
+    var drandH = 210;
+    var btnH = state.minimal ? 190 : 0;
+    var py, dy;
+    if (state.minimal) {
+      var gap = Math.max(20, Math.round((H - headerBottom - drandH - btnH - patSize) / 2));
+      py = headerBottom + gap;
+      dy = py + patSize + gap;
+    } else {
+      py = headerBottom + 74;
+      dy = py + patSize + 86;
+    }
+    drawPattern(ctx, cx - patSize / 2, py, patSize, hash, T);
+
+    if (dd) {
+      ctx.fillStyle = T.ink; ctx.font = '600 62px ' + MONO;
+      ctx.fillText(dd.randomness.slice(0, 8), cx, dy);
+      ctx.fillStyle = rgba(T.dim, 0.85); ctx.font = '27px ' + UI;
+      ctx.fillText('drand quicknet · 每 3 秒一轮', cx, dy + 46);
+      ctx.fillText('第 ' + dd.round + ' 轮 · 发布于 ' + fmtLocal(new Date(D.timeOf(dd.round))),
+        cx, dy + 84);
+      ctx.fillStyle = rgba(T.dim, 0.55); ctx.font = '24px ' + MONO;
+      ctx.fillText(dd.randomness.slice(0, 32), cx, dy + 126);
+      ctx.fillText(dd.randomness.slice(32), cx, dy + 160);
+    } else {
+      ctx.fillStyle = rgba(T.dim, 0.8); ctx.font = '26px ' + UI;
+      ctx.fillText('未取得信标 · 此图不能作为时间证明', cx, dy);
+    }
+
+    state.canvas = cv;
+    state.layout = { w: W, h: H, px: cx - patSize / 2, py: py,
+                     inner: Math.round(patSize * 0.075), cell: 0, N: 7 };
+  }
+
   function drawCard(now, hash) {
+    return state.kind === 'portrait' ? drawPortrait(now, hash) : drawLandscape(now, hash);
+  }
+
+  function drawLandscape(now, hash) {
     var T = C.THEMES[state.theme];
     var f = fitCanvas();
     var ctx = f.ctx, W = f.W, H = f.H;
