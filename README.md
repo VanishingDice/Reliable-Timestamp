@@ -156,6 +156,11 @@ node tools/shot.mjs "file:///<项目路径>/verify.html?t=2026-12-13T02:10:24" d
 URL 参数：`?theme=` `?grid=7|9|mosaic` `?kind=portrait|landscape` `?full` `?shot`；
 验证页另有 `?t=<ISO时间>` 与 `?theme=`。
 
+## 版本号
+
+规则：**每次改动都要递增版本号**，三处同时更新（首页页脚、验证页右上角、算法页页脚）。
+当前为 `v0.9.2`。
+
 ## 已知限制
 
 - **只能证「不早于」**，不能证「不晚于」。
