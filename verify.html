@@ -85,14 +85,32 @@
   .dtf{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;width:100%}
   .dtf .f{display:flex;flex-direction:column;align-items:center;gap:5px}
   .dtf .f span{font-size:11px;color:var(--dim);letter-spacing:.5px}
-  .dtf .f select{width:100%;box-sizing:border-box;text-align:center;
-        background:var(--bg);color:var(--ink);border:1px solid var(--line);
-        border-radius:10px;padding:10px 4px;outline:none;cursor:pointer;
-        font:16px Consolas,"SF Mono",monospace;
-        appearance:none;-webkit-appearance:none;-moz-appearance:none}
-  .dtf .f select:focus{border-color:var(--accent);box-shadow:0 0 0 2px rgba(138,119,97,.14)}
-  body.kind-portrait .dtf{grid-template-columns:repeat(3,1fr);gap:10px}
-  body.kind-portrait .dtf .f select{padding:12px 4px;font-size:17px}
+  /* 自研下拉（不用系统 select） */
+  .sel{position:relative;width:100%}
+  .selbtn{width:100%;box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:5px;
+        background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:10px;
+        padding:10px 4px;cursor:pointer;font:16px Consolas,"SF Mono",monospace}
+  .selbtn .caret{width:0;height:0;border-left:4px solid transparent;border-right:4px solid transparent;
+        border-top:5px solid var(--dim);opacity:.85;transition:transform .15s}
+  .sel.open .selbtn{border-color:var(--accent);box-shadow:0 0 0 2px rgba(138,119,97,.14)}
+  .sel.open .selbtn .caret{transform:rotate(180deg)}
+  .selpop{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:30;max-height:208px;overflow:auto;
+        background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:6px;
+        box-shadow:0 12px 28px rgba(90,78,62,.18)}
+  .selpop::-webkit-scrollbar{width:6px}
+  .selpop::-webkit-scrollbar-thumb{background:var(--line);border-radius:3px}
+  .selopt{padding:9px 6px;text-align:center;border-radius:8px;cursor:pointer;
+        font:15px Consolas,"SF Mono",monospace}
+  .selopt:hover{background:var(--soft)}
+  .selopt.on{background:var(--accent);color:#fff}
+  body.kind-portrait .selbtn{padding:12px 4px;font-size:17px}
+  body.kind-portrait .selopt{padding:11px 6px;font-size:16px}
+  /* 时间选择栅格（覆盖式重写，避免旧规则残留） */
+  .dtf{display:grid !important;grid-template-columns:repeat(6,minmax(0,1fr)) !important;
+        gap:8px !important;width:100% !important}
+  .dtf .f{display:flex;flex-direction:column;align-items:center;gap:5px;min-width:0}
+  .dtf .f > span{font-size:11px;color:var(--dim);letter-spacing:.5px}
+  body.kind-portrait .dtf{grid-template-columns:repeat(3,minmax(0,1fr)) !important;gap:10px !important}
 </style></head>
 <body>
 <div class="wrap">
@@ -100,7 +118,7 @@
     <h1>可信时间戳 · 验证</h1>
     <div class="links">
       <a href="algorithm.html">算法说明</a>
-      <a href="index.html" id="back">回主页</a> <span style="margin-left:10px;font-size:12px;opacity:.7">v0.9.4</span>
+      <a href="index.html" id="back">回主页</a> <span style="margin-left:10px;font-size:12px;opacity:.7">v0.9.5</span>
     </div>
   </header>
   <p class="lead">
@@ -112,12 +130,24 @@
     <h2>时间</h2>
     <div class="row">
       <div class="dtf" id="when">
-        <label class="f"><span>年</span><select id="fY"></select></label>
-        <label class="f"><span>月</span><select id="fM"></select></label>
-        <label class="f"><span>日</span><select id="fD"></select></label>
-        <label class="f"><span>时</span><select id="fH"></select></label>
-        <label class="f"><span>分</span><select id="fN"></select></label>
-        <label class="f"><span>秒</span><select id="fS"></select></label>
+        <label class="f"><span>年</span>
+          <div class="sel" id="fY"><button type="button" class="selbtn"><span class="selval"></span><i class="caret"></i></button><div class="selpop" hidden></div></div>
+        </label>
+        <label class="f"><span>月</span>
+          <div class="sel" id="fM"><button type="button" class="selbtn"><span class="selval"></span><i class="caret"></i></button><div class="selpop" hidden></div></div>
+        </label>
+        <label class="f"><span>日</span>
+          <div class="sel" id="fD"><button type="button" class="selbtn"><span class="selval"></span><i class="caret"></i></button><div class="selpop" hidden></div></div>
+        </label>
+        <label class="f"><span>时</span>
+          <div class="sel" id="fH"><button type="button" class="selbtn"><span class="selval"></span><i class="caret"></i></button><div class="selpop" hidden></div></div>
+        </label>
+        <label class="f"><span>分</span>
+          <div class="sel" id="fN"><button type="button" class="selbtn"><span class="selval"></span><i class="caret"></i></button><div class="selpop" hidden></div></div>
+        </label>
+        <label class="f"><span>秒</span>
+          <div class="sel" id="fS"><button type="button" class="selbtn"><span class="selval"></span><i class="caret"></i></button><div class="selpop" hidden></div></div>
+        </label>
       </div>
     </div>
     <div class="row" style="margin-top:12px">
@@ -295,32 +325,83 @@
   applyKind();
   window.addEventListener('resize', applyKind);
 
-  /* —— 自研时间选择：六个下拉，统一 UI，不调用系统控件 —— */
-  function fillSelect(id, from, to, padTo) {
-    var el = $(id), s = '';
-    for (var i = from; i <= to; i++) s += '<option value="' + i + '">' + (padTo ? pad(i) : i) + '</option>';
-    el.innerHTML = s;
+  /* —— 自研时间选择：自定义下拉，完全不用系统 select —— */
+  var SEL = {};
+  function makeSel(id, from, to, padTo) {
+    var prev = SEL[id] ? SEL[id].val : null;
+    SEL[id] = { from: from, to: to, padTo: !!padTo, val: prev };
+    setVal(id, prev === null ? from : prev);
   }
+  function setVal(id, v) {
+    var st = SEL[id];
+    if (!st) return;
+    if (v < st.from) v = st.from;
+    if (v > st.to) v = st.to;
+    st.val = v;
+    var el = $(id);
+    if (el) el.querySelector('.selval').textContent = st.padTo ? pad(v) : String(v);
+  }
+  function val(id) { return SEL[id] ? SEL[id].val : 0; }
+  function closeAllSel(except) {
+    var all = document.querySelectorAll('.sel');
+    for (var i = 0; i < all.length; i++) {
+      if (all[i] === except) continue;
+      all[i].classList.remove('open');
+      all[i].querySelector('.selpop').hidden = true;
+    }
+  }
+  function openSel(id) {
+    var st = SEL[id], wrap = $(id), pop = wrap.querySelector('.selpop');
+    var html = '';
+    for (var i = st.from; i <= st.to; i++) {
+      html += '<div class="selopt' + (i === st.val ? ' on' : '') + '" data-v="' + i + '">' +
+        (st.padTo ? pad(i) : i) + '</div>';
+    }
+    pop.innerHTML = html;
+    pop.hidden = false;
+    wrap.classList.add('open');
+    var cur = pop.querySelector('.on');
+    if (cur) pop.scrollTop = cur.offsetTop - pop.clientHeight / 2 + cur.offsetHeight / 2;
+  }
+  // 事件委托：点按钮开合、点选项选中、点空白关闭
+  document.addEventListener('click', function (e) {
+    var btn = e.target.closest('.selbtn');
+    if (btn) {
+      var wrap = btn.parentNode, id = wrap.id;
+      var isOpen = wrap.classList.contains('open');
+      closeAllSel();
+      if (!isOpen) openSel(id);
+      return;
+    }
+    var opt = e.target.closest('.selopt');
+    if (opt) {
+      var box = opt.parentNode.parentNode, bid = box.id;
+      setVal(bid, parseInt(opt.dataset.v, 10));
+      closeAllSel();
+      if (bid === 'fY' || bid === 'fM') refreshDays();
+      return;
+    }
+    closeAllSel();
+  });
   function refreshDays() {
-    var y = parseInt($('fY').value, 10) || new Date().getFullYear();
-    var m = parseInt($('fM').value, 10) || 1;
-    var keep = parseInt($('fD').value, 10) || 1;
-    var last = new Date(y, m, 0).getDate();
-    fillSelect('fD', 1, last, true);
-    $('fD').value = Math.min(keep, last);
+    var y = val('fY') || new Date().getFullYear();
+    var m = val('fM') || 1;
+    makeSel('fD', 1, new Date(y, m, 0).getDate(), true);
   }
   function readFields() {
-    return new Date(+$('fY').value, +$('fM').value - 1, +$('fD').value,
-      +$('fH').value, +$('fN').value, +$('fS').value);
+    return new Date(val('fY'), val('fM') - 1, val('fD'),
+      val('fH'), val('fN'), val('fS'));
   }
   function setFields(d) {
-    $('fY').value = d.getFullYear();
-    $('fM').value = d.getMonth() + 1;
+    makeSel('fY', 1970, 2100, false);
+    setVal('fY', d.getFullYear());
+    makeSel('fM', 1, 12, true);
+    setVal('fM', d.getMonth() + 1);
     refreshDays();
-    $('fD').value = d.getDate();
-    $('fH').value = d.getHours();
-    $('fN').value = d.getMinutes();
-    $('fS').value = d.getSeconds();
+    setVal('fD', d.getDate());
+    setVal('fH', d.getHours());
+    setVal('fN', d.getMinutes());
+    setVal('fS', d.getSeconds());
   }
   function showBad(msg) {
     $('out').style.display = 'block';
@@ -329,15 +410,12 @@
     window.__ready = true;
   }
   // 初始化六个下拉
-  fillSelect('fY', 1970, 2100, false);
-  fillSelect('fM', 1, 12, true);
-  fillSelect('fD', 1, 31, true);
-  fillSelect('fH', 0, 23, true);
-  fillSelect('fN', 0, 59, true);
-  fillSelect('fS', 0, 59, true);
-  // 改年月时刷新天数，并把日夹到当月最大值
-  $('fY').addEventListener('change', refreshDays);
-  $('fM').addEventListener('change', refreshDays);
+  makeSel('fY', 1970, 2100, false);
+  makeSel('fM', 1, 12, true);
+  makeSel('fD', 1, 31, true);
+  makeSel('fH', 0, 23, true);
+  makeSel('fN', 0, 59, true);
+  makeSel('fS', 0, 59, true);
 
   function fillNow() {
     setFields(new Date());
